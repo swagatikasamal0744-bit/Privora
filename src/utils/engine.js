@@ -58,16 +58,19 @@ export function countByType(detections) {
 
 export function redact(text, detections, selectedIds = [], mode = "label") {
   const selected = new Set(selectedIds);
-  const todo = detections
+  const chosen = detections
     .filter((d) => selected.has(d.id))
-    .sort((a, b) => b.start - a.start);
+    .sort((a, b) => a.start - b.start);
 
-  let result = text;
-  for (const d of todo) {
+  const parts = [];
+  let pos = 0;
+  for (const d of chosen) {
     const label = mode === "typed" ? TAGS[d.type] || "[REDACTED]" : "[REDACTED]";
-    result = result.slice(0, d.start) + label + result.slice(d.end);
+    parts.push(text.slice(pos, d.start), label);
+    pos = d.end;
   }
-  return result;
+  parts.push(text.slice(pos));
+  return parts.join("");
 }
 
 export function summarize(detections, selectedIds = []) {
