@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
     ShieldCheck,
@@ -10,6 +10,7 @@ import {
     Menu,
     X,
     Sparkles,
+    UserRound,
 } from "lucide-react";
 
 const navigation = [
@@ -19,10 +20,46 @@ const navigation = [
     { label: "Settings", icon: Settings, path: "/settings" },
 ];
 
+function getStoredUser() {
+    try {
+        return JSON.parse(localStorage.getItem("privora-current-user")) || {};
+    } catch {
+        return {};
+    }
+}
+
+function getInitials(name) {
+    if (!name) return "U";
+
+    return name
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part[0])
+        .join("")
+        .toUpperCase();
+}
+
 function WorkspaceLayout() {
     const [sidebarOpen, setSidebarOpen] = useState(true);
+    const [user, setUser] = useState(getStoredUser);
+
     const navigate = useNavigate();
     const location = useLocation();
+
+    useEffect(() => {
+        const updateUser = () => {
+            setUser(getStoredUser());
+        };
+
+        window.addEventListener("privora-profile-updated", updateUser);
+        window.addEventListener("storage", updateUser);
+
+        return () => {
+            window.removeEventListener("privora-profile-updated", updateUser);
+            window.removeEventListener("storage", updateUser);
+        };
+    }, []);
 
     const currentPage =
         navigation.find((item) => item.path === location.pathname)?.label ||
@@ -53,6 +90,7 @@ function WorkspaceLayout() {
                         className="flex items-center gap-3"
                     >
                         <ShieldCheck className="h-8 w-8 text-[#FFB000] drop-shadow-[0_0_10px_rgba(255,176,0,.6)]" />
+
                         <span className="text-xl font-bold tracking-[0.18em]">
                             PRIV<span className="text-[#FFB000]">ORA</span>
                         </span>
@@ -87,8 +125,8 @@ function WorkspaceLayout() {
                                         setSidebarOpen(false);
                                     }}
                                     className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm transition ${active
-                                        ? "border border-[#FFB000]/40 bg-gradient-to-r from-[#FFB000]/15 to-transparent font-semibold text-[#FFF0B3] shadow-[0_0_18px_rgba(255,176,0,.07)]"
-                                        : "text-neutral-400 hover:bg-[#FFB000]/[0.06] hover:text-[#FFC533]"
+                                            ? "border border-[#FFB000]/40 bg-gradient-to-r from-[#FFB000]/15 to-transparent font-semibold text-[#FFF0B3] shadow-[0_0_18px_rgba(255,176,0,.07)]"
+                                            : "text-neutral-400 hover:bg-[#FFB000]/[0.06] hover:text-[#FFC533]"
                                         }`}
                                 >
                                     <Icon className="h-5 w-5" />
@@ -152,17 +190,38 @@ function WorkspaceLayout() {
                         </div>
                     </div>
 
+                    {/* User profile */}
                     <div className="flex items-center gap-3">
                         <div className="hidden text-right sm:block">
-                            <p className="text-xs font-semibold">Welcome</p>
+                            <p className="text-xs font-semibold">
+                                Welcome{user.name ? `, ${user.name}` : ""}
+                            </p>
                             <p className="text-[10px] text-neutral-500">
                                 Privacy workspace
                             </p>
                         </div>
 
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#FFB000]/40 bg-[#FFB000]/10">
-                            <ShieldCheck className="h-5 w-5 text-[#FFC533]" />
-                        </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate("/settings")}
+                            title="Open profile settings"
+                            aria-label="Open profile settings"
+                            className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border border-[#FFB000]/40 bg-[#FFB000]/10 text-[#FFC533] transition hover:border-[#FFC533] hover:shadow-[0_0_15px_rgba(255,176,0,0.2)]"
+                        >
+                            {user.profilePicture ? (
+                                <img
+                                    src={user.profilePicture}
+                                    alt="Profile"
+                                    className="h-full w-full object-cover"
+                                />
+                            ) : user.name ? (
+                                <span className="text-sm font-bold">
+                                    {getInitials(user.name)}
+                                </span>
+                            ) : (
+                                <UserRound className="h-5 w-5" />
+                            )}
+                        </button>
                     </div>
                 </header>
 

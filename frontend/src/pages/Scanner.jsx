@@ -208,6 +208,7 @@ function Scanner() {
         }
     };
 
+
     const handleScan = () => {
         if (!documentText.trim()) {
             setError("Please enter or upload a document before scanning.");
@@ -216,14 +217,18 @@ function Scanner() {
 
         setError("");
 
+        const scanId = crypto.randomUUID();
+
         navigate("/results", {
             state: {
+                scanId,
                 documentText,
                 fileName: fileName || "Pasted Document.txt",
                 sourceFile,
             },
         });
     };
+
 
     const particles = [
         { left: "8%", top: "15%", delay: "0s" },
@@ -483,8 +488,8 @@ function Scanner() {
                             }}
                             onDrop={handleDrop}
                             className={`group relative overflow-hidden rounded-2xl border border-dashed p-7 text-center transition-all duration-300 sm:p-10 ${isDragging
-                                    ? "border-[#FFC533] bg-[#FFB000]/15 shadow-[0_0_35px_rgba(255,176,0,.2)]"
-                                    : "border-[#D4AF37]/45 bg-gradient-to-br from-[#FFB000]/[0.07] via-black/50 to-[#FF7A00]/[0.05] hover:border-[#FFC533]/70 hover:shadow-[0_0_30px_rgba(255,176,0,.09)]"
+                                ? "border-[#FFC533] bg-[#FFB000]/15 shadow-[0_0_35px_rgba(255,176,0,.2)]"
+                                : "border-[#D4AF37]/45 bg-gradient-to-br from-[#FFB000]/[0.07] via-black/50 to-[#FF7A00]/[0.05] hover:border-[#FFC533]/70 hover:shadow-[0_0_30px_rgba(255,176,0,.09)]"
                                 }`}
                         >
                             <div className="pointer-events-none absolute inset-0 opacity-30">
@@ -646,8 +651,8 @@ function Scanner() {
                                 <span className="flex items-center gap-2 text-[10px] text-neutral-500">
                                     <span
                                         className={`h-1.5 w-1.5 rounded-full ${documentText.trim()
-                                                ? "bg-emerald-400"
-                                                : "bg-neutral-600"
+                                            ? "bg-emerald-400"
+                                            : "bg-neutral-600"
                                             }`}
                                     />
                                     {documentText.trim()

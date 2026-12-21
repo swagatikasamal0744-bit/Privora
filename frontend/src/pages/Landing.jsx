@@ -1,4 +1,3 @@
-
 import { motion } from "framer-motion";
 import {
     ShieldCheck,
@@ -86,7 +85,7 @@ function Landing() {
     return (
         <main className="relative min-h-screen overflow-hidden bg-[#080808] text-[#F5F5F5] selection:bg-[#D4AF37]/30">
 
-            {/* LANDING BACKGROUND IMAGE */}
+            {/* LANDING BACKGROUND */}
             <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
                 <div
                     className="absolute inset-0"
@@ -97,11 +96,7 @@ function Landing() {
                         backgroundRepeat: "no-repeat",
                     }}
                 />
-
-                {/* Light overlay - image remains clearly visible */}
                 <div className="absolute inset-0 bg-black/15" />
-
-                {/* Subtle bottom shading */}
                 <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-[#080808]/45" />
             </div>
 
@@ -136,20 +131,29 @@ function Landing() {
                         </a>
                     </div>
 
-                    <button
-                        onClick={() => navigate("/dashboard")}
-                        className="group flex items-center gap-2 rounded-full border border-[#D4AF37]/70 bg-black/50 px-5 py-2.5 text-sm font-semibold text-[#F2D58A] transition hover:bg-[#D4AF37] hover:text-black"
-                    >
-                        Get Started
-                        <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-                    </button>
+                    {/* LOGIN AND SIGNUP */}
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={() => navigate("/login")}
+                            className="rounded-full border border-white/20 bg-black/50 px-5 py-2.5 text-sm font-semibold text-white transition hover:border-[#D4AF37] hover:text-[#F2D58A]"
+                        >
+                            Login
+                        </button>
+
+                        <button
+                            onClick={() => navigate("/signup")}
+                            className="group flex items-center gap-2 rounded-full bg-gradient-to-r from-[#F2D58A] to-[#D4AF37] px-5 py-2.5 text-sm font-bold text-black transition hover:-translate-y-0.5"
+                        >
+                            Sign Up
+                            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                        </button>
+                    </div>
                 </div>
             </nav>
 
             {/* HERO SECTION */}
             <section className="relative z-10 mx-auto grid max-w-7xl items-center gap-16 px-6 pb-28 pt-20 lg:grid-cols-[1.05fr_0.95fr] lg:px-10 lg:pb-36 lg:pt-28">
 
-                {/* HERO TEXT */}
                 <div>
                     <motion.div
                         initial="hidden"
@@ -199,7 +203,7 @@ function Landing() {
                         className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center"
                     >
                         <button
-                            onClick={() => navigate("/dashboard")}
+                            onClick={() => navigate("/signup")}
                             className="group flex items-center justify-center gap-3 rounded-full bg-gradient-to-r from-[#F2D58A] via-[#D4AF37] to-[#B8860B] px-8 py-4 font-bold text-black shadow-[0_0_35px_rgba(212,175,55,0.3)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_0_45px_rgba(212,175,55,0.5)]"
                         >
                             Protect Your Documents
@@ -634,7 +638,7 @@ function Landing() {
                         </p>
 
                         <button
-                            onClick={() => navigate("/dashboard")}
+                            onClick={() => navigate("/signup")}
                             className="group mt-9 inline-flex items-center gap-3 rounded-full bg-gradient-to-r from-[#F2D58A] to-[#D4AF37] px-8 py-4 font-bold text-black shadow-[0_0_35px_rgba(212,175,55,0.2)] transition hover:-translate-y-1 hover:shadow-[0_0_45px_rgba(212,175,55,0.4)]"
                         >
                             Get Started with Privora

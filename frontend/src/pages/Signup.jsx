@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { User, Mail, Lock, ArrowRight } from "lucide-react";
@@ -14,8 +15,48 @@ function strengthOf(password) {
   ].filter(Boolean).length;
 }
 
+function getUsers() {
+  try {
+    return JSON.parse(localStorage.getItem("privora-users") || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function toHex(bytes) {
+  return Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function hashPassword(password, salt) {
+  const encoder = new TextEncoder();
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt,
+      iterations: 150000,
+      hash: "SHA-256",
+    },
+    key,
+    256
+  );
+
+  return toHex(new Uint8Array(bits));
+}
+
 function Signup() {
   const navigate = useNavigate();
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -28,10 +69,18 @@ function Signup() {
 
   function validate() {
     const e = {};
+
     if (!name.trim()) e.name = "Enter your name.";
-    if (!/^\S+@\S+\.\S+$/.test(email)) e.email = "Enter a valid email address.";
-    if (password.length < 8) e.password = "Use at least 8 characters.";
-    if (confirm !== password) e.confirm = "Passwords do not match.";
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      e.email = "Enter a valid email address.";
+    }
+    if (password.length < 8) {
+      e.password = "Use at least 8 characters.";
+    }
+    if (confirm !== password) {
+      e.confirm = "Passwords do not match.";
+    }
+
     setErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -39,16 +88,51 @@ function Signup() {
   async function handleSubmit(event) {
     event.preventDefault();
     setServerError("");
+
     if (!validate()) return;
 
     setLoading(true);
+
     try {
-      // TODO: send { name, email, password } to the backend signup API
-      // once the backend team shares the address and response format.
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      navigate("/login");
-    } catch {
-      setServerError("Could not create the account. Please try again.");
+      const normalizedEmail = email.trim().toLowerCase();
+      const users = getUsers();
+
+      const existingUser = users.find(
+        (user) => user.email === normalizedEmail
+      );
+
+      if (existingUser) {
+        setServerError(
+          "An account with this email already exists. Please log in."
+        );
+        return;
+      }
+
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const passwordHash = await hashPassword(password, salt);
+
+      const newUser = {
+        id: crypto.randomUUID(),
+        name: name.trim(),
+        email: normalizedEmail,
+        salt: toHex(salt),
+        passwordHash,
+        createdAt: new Date().toISOString(),
+      };
+
+      users.push(newUser);
+
+      localStorage.setItem("privora-users", JSON.stringify(users));
+
+      navigate("/login", {
+        state: {
+          message: "Account created successfully! Please log in.",
+          email: normalizedEmail,
+        },
+      });
+    } catch (error) {
+      console.error("Signup error:", error);
+      setServerError("Could not create your account. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -77,6 +161,7 @@ function Signup() {
           autoComplete="name"
           error={errors.name}
         />
+
         <AuthField
           label="Email"
           icon={Mail}
@@ -87,6 +172,7 @@ function Signup() {
           autoComplete="email"
           error={errors.email}
         />
+
         <AuthField
           label="Password"
           icon={Lock}
@@ -104,9 +190,8 @@ function Signup() {
               {[1, 2, 3, 4].map((i) => (
                 <div
                   key={i}
-                  className={`h-1 flex-1 rounded-full ${
-                    i <= strength ? "bg-[#D4AF37]" : "bg-white/10"
-                  }`}
+                  className={`h-1 flex-1 rounded-full ${i <= strength ? "bg-[#D4AF37]" : "bg-white/10"
+                    }`}
                 />
               ))}
             </div>

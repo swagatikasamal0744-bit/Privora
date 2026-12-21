@@ -1,5 +1,5 @@
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
     Folder,
@@ -22,9 +22,15 @@ import {
     Fingerprint,
     UserCheck,
     AlertTriangle,
-    CheckCircle2,
     Info,
 } from "lucide-react";
+
+import {
+    getVaultUserId,
+    getVaultFiles,
+    saveVaultFiles,
+    deleteVaultFile,
+} from "../utils/vaultStorage";
 
 const FILTERS = ["All Files", "PDF", "Documents", "Images", "Spreadsheets"];
 
@@ -53,7 +59,51 @@ export default function Vault() {
     const [filterOpen, setFilterOpen] = useState(false);
     const [selectedDocument, setSelectedDocument] = useState(null);
     const [securityOpen, setSecurityOpen] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [storageError, setStorageError] = useState("");
+
     const fileInputRef = useRef(null);
+    const documentsSectionRef = useRef(null);
+
+    const userId = getVaultUserId();
+
+    // Load saved documents belonging to the logged-in user.
+    useEffect(() => {
+        let active = true;
+
+        async function loadDocuments() {
+            try {
+                setLoading(true);
+                setStorageError("");
+
+                if (!userId) {
+                    setDocuments([]);
+                    setStorageError("Please log in to access your Vault.");
+                    return;
+                }
+
+                const savedDocuments = await getVaultFiles(userId);
+
+                if (active) {
+                    setDocuments(savedDocuments);
+                }
+            } catch (error) {
+                console.error("Vault loading failed:", error);
+
+                if (active) {
+                    setStorageError("Unable to load your Vault files.");
+                }
+            } finally {
+                if (active) setLoading(false);
+            }
+        }
+
+        loadDocuments();
+
+        return () => {
+            active = false;
+        };
+    }, [userId]);
 
     const filteredDocuments = useMemo(() => {
         return documents.filter((document) => {
@@ -72,44 +122,83 @@ export default function Vault() {
         });
     }, [documents, search, filter]);
 
-    const handleUpload = (event) => {
+    // Upload and persist actual file contents.
+    const handleUpload = async (event) => {
         const files = Array.from(event.target.files || []);
 
-        const newDocuments = files.map((file) => {
-            const extension = file.name.split(".").pop().toLowerCase();
+        if (!files.length) return;
 
-            let type = "Document";
+        try {
+            setStorageError("");
 
-            if (extension === "pdf") type = "PDF";
-            else if (["png", "jpg", "jpeg", "webp"].includes(extension)) {
-                type = "Image";
-            } else if (["xls", "xlsx", "csv"].includes(extension)) {
-                type = "Spreadsheet";
+            if (!userId) {
+                throw new Error("Please log in before uploading files.");
             }
 
-            return {
-                id: `${file.name}-${file.lastModified}`,
-                name: file.name,
-                type,
-                size: `${(file.size / 1024).toFixed(1)} KB`,
-                modified: "Just now",
-                file,
-            };
-        });
+            const newDocuments = files.map((file) => {
+                const extension = file.name.split(".").pop().toLowerCase();
 
-        setDocuments((previous) => [...newDocuments, ...previous]);
-        event.target.value = "";
+                let type = "Document";
+
+                if (extension === "pdf") {
+                    type = "PDF";
+                } else if (
+                    ["png", "jpg", "jpeg", "webp"].includes(extension)
+                ) {
+                    type = "Image";
+                } else if (
+                    ["xls", "xlsx", "csv"].includes(extension)
+                ) {
+                    type = "Spreadsheet";
+                }
+
+                return {
+                    id: crypto.randomUUID(),
+                    name: file.name,
+                    type,
+                    size: `${(file.size / 1024).toFixed(1)} KB`,
+                    modified: "Just now",
+                    createdAt: new Date().toISOString(),
+                    file,
+                };
+            });
+
+            await saveVaultFiles(userId, newDocuments);
+            window.dispatchEvent(new Event("privora-vault-updated"));
+
+            const savedDocuments = await getVaultFiles(userId);
+            setDocuments(savedDocuments);
+        } catch (error) {
+            console.error("Vault upload failed:", error);
+            setStorageError(
+                error.message || "Unable to save your files. Please try again."
+            );
+        } finally {
+            event.target.value = "";
+        }
     };
 
-    const handleDelete = (id) => {
-        setDocuments((previous) =>
-            previous.filter((document) => document.id !== id)
-        );
-        setSelectedDocument(null);
+    // Delete from persistent storage.
+    const handleDelete = async (id) => {
+        try {
+            setStorageError("");
+
+            await deleteVaultFile(userId, id);
+            window.dispatchEvent(new Event("privora-vault-updated"));
+
+            setDocuments((previous) =>
+                previous.filter((document) => document.id !== id)
+            );
+
+            setSelectedDocument(null);
+        } catch (error) {
+            console.error("Vault deletion failed:", error);
+            setStorageError("Unable to delete this file. Please try again.");
+        }
     };
 
     const scrollToDocuments = () => {
-        document.getElementById("vault-documents")?.scrollIntoView({
+        documentsSectionRef.current?.scrollIntoView({
             behavior: "smooth",
             block: "start",
         });
@@ -180,6 +269,7 @@ export default function Vault() {
                         </p>
 
                         <button
+                            type="button"
                             onClick={scrollToDocuments}
                             className="mt-8 inline-flex items-center gap-3 rounded-xl bg-gradient-to-r from-[#FFE08A] via-[#FFC533] to-[#F5A623] px-6 py-3.5 font-semibold text-[#17100A] shadow-[0_0_30px_rgba(255,181,45,0.3)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_0_40px_rgba(255,181,45,0.5)]"
                         >
@@ -238,6 +328,7 @@ export default function Vault() {
 
                 {/* DOCUMENT MANAGEMENT */}
                 <section
+                    ref={documentsSectionRef}
                     id="vault-documents"
                     className="mt-8 scroll-mt-8 rounded-3xl border border-[#B9822C]/50 bg-[#100F0D]/95 p-4 shadow-[0_20px_70px_rgba(0,0,0,0.5)] backdrop-blur-md sm:p-6 lg:p-7"
                 >
@@ -266,7 +357,10 @@ export default function Vault() {
                                     className="w-full min-w-0 bg-transparent text-sm text-white outline-none placeholder:text-gray-400"
                                 />
                                 {search && (
-                                    <button onClick={() => setSearch("")}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSearch("")}
+                                    >
                                         <X size={16} className="text-gray-300 hover:text-white" />
                                     </button>
                                 )}
@@ -274,6 +368,7 @@ export default function Vault() {
 
                             <div className="relative">
                                 <button
+                                    type="button"
                                     onClick={() => setFilterOpen(!filterOpen)}
                                     className="flex w-full items-center justify-between gap-4 rounded-xl border border-[#6F532B]/70 bg-black/65 px-4 py-3 text-sm text-gray-100 transition hover:border-[#E8B54B] sm:min-w-[155px]"
                                 >
@@ -285,14 +380,15 @@ export default function Vault() {
                                     <div className="absolute right-0 top-full z-30 mt-2 w-full overflow-hidden rounded-xl border border-[#8B652E] bg-[#17130D] p-1 shadow-2xl">
                                         {FILTERS.map((item) => (
                                             <button
+                                                type="button"
                                                 key={item}
                                                 onClick={() => {
                                                     setFilter(item);
                                                     setFilterOpen(false);
                                                 }}
                                                 className={`w-full rounded-lg px-3 py-2.5 text-left text-sm transition ${filter === item
-                                                        ? "bg-[#D9A441]/15 text-[#FFC64D]"
-                                                        : "text-gray-200 hover:bg-white/10"
+                                                    ? "bg-[#D9A441]/15 text-[#FFC64D]"
+                                                    : "text-gray-200 hover:bg-white/10"
                                                     }`}
                                             >
                                                 {item}
@@ -303,6 +399,7 @@ export default function Vault() {
                             </div>
 
                             <button
+                                type="button"
                                 onClick={() => fileInputRef.current?.click()}
                                 className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FFE08A] to-[#F5A623] px-4 py-3 text-sm font-semibold text-[#17100A] transition hover:-translate-y-0.5 hover:shadow-[0_0_25px_rgba(255,181,45,0.3)]"
                             >
@@ -321,8 +418,19 @@ export default function Vault() {
                         </div>
                     </div>
 
+                    {/* STORAGE ERROR */}
+                    {storageError && (
+                        <div className="mt-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                            {storageError}
+                        </div>
+                    )}
+
                     {/* DOCUMENT GRID */}
-                    {filteredDocuments.length > 0 ? (
+                    {loading ? (
+                        <div className="mt-7 flex min-h-[250px] items-center justify-center text-sm text-[#FFC64D]">
+                            Loading your saved documents...
+                        </div>
+                    ) : filteredDocuments.length > 0 ? (
                         <div className="mt-7 grid gap-4 md:grid-cols-2">
                             {filteredDocuments.map((document, index) => {
                                 const Icon = getFileIcon(document.type);
@@ -356,12 +464,13 @@ export default function Vault() {
                                             </p>
                                             <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#287A42]/50 bg-[#14532D]/30 px-2.5 py-1 text-[11px] font-medium text-green-400">
                                                 <ShieldCheck size={12} />
-                                                Local preview
+                                                Saved in Vault
                                             </div>
                                         </div>
 
                                         <div className="flex shrink-0 items-center gap-1">
                                             <button
+                                                type="button"
                                                 onClick={() => setSelectedDocument(document)}
                                                 title="View details"
                                                 className="rounded-full border border-[#6F532B]/60 p-2.5 text-gray-200 transition hover:border-[#E8B54B] hover:text-[#FFC64D]"
@@ -369,8 +478,9 @@ export default function Vault() {
                                                 <Eye size={17} />
                                             </button>
                                             <button
+                                                type="button"
                                                 onClick={() => handleDelete(document.id)}
-                                                title="Remove from this preview"
+                                                title="Delete document"
                                                 className="rounded-full border border-[#6F532B]/60 p-2.5 text-gray-200 transition hover:border-red-400/60 hover:text-red-400"
                                             >
                                                 <MoreHorizontal size={17} />
@@ -397,10 +507,11 @@ export default function Vault() {
                             <p className="mt-2 max-w-sm text-sm leading-6 text-gray-300">
                                 {search || filter !== "All Files"
                                     ? "Try changing your search or file filter."
-                                    : "Your document collection will appear here when files are connected to the secure storage system."}
+                                    : "Add your documents to save them in your personal Vault."}
                             </p>
                             {(search || filter !== "All Files") && (
                                 <button
+                                    type="button"
                                     onClick={() => {
                                         setSearch("");
                                         setFilter("All Files");
@@ -435,6 +546,7 @@ export default function Vault() {
                         </div>
 
                         <button
+                            type="button"
                             onClick={() => setSecurityOpen(true)}
                             className="inline-flex items-center justify-center gap-2 self-start rounded-xl border border-[#D9A441]/60 bg-[#D9A441]/10 px-4 py-3 text-sm font-semibold text-[#FFD77D] transition hover:border-[#FFC533] hover:bg-[#D9A441]/20 hover:shadow-[0_0_20px_rgba(255,181,45,0.12)] sm:self-center"
                         >
@@ -467,6 +579,7 @@ export default function Vault() {
                                     Document Details
                                 </h3>
                                 <button
+                                    type="button"
                                     onClick={() => setSelectedDocument(null)}
                                     className="rounded-lg p-2 text-gray-400 hover:bg-white/5 hover:text-white"
                                 >
@@ -497,15 +610,16 @@ export default function Vault() {
                                 </div>
                                 <div className="flex justify-between gap-3 py-2">
                                     <span className="text-gray-400">Storage status</span>
-                                    <span className="text-[#FFC64D]">Local preview only</span>
+                                    <span className="text-green-400">Saved in Vault</span>
                                 </div>
                             </div>
 
                             <button
+                                type="button"
                                 onClick={() => handleDelete(selectedDocument.id)}
                                 className="mt-6 w-full rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-400 transition hover:bg-red-500/20"
                             >
-                                Remove from preview
+                                Delete from Vault
                             </button>
                         </motion.div>
                     </motion.div>
@@ -549,6 +663,7 @@ export default function Vault() {
                                     </div>
 
                                     <button
+                                        type="button"
                                         onClick={() => setSecurityOpen(false)}
                                         aria-label="Close security information"
                                         className="rounded-xl border border-[#74582F]/50 p-2 text-gray-400 transition hover:border-[#D9A441] hover:text-white"
@@ -629,10 +744,12 @@ export default function Vault() {
                                         </h3>
                                     </div>
                                     <p className="mt-3 text-sm leading-6 text-gray-300">
-                                        Files added to this Vault page are currently held
-                                        in the browser's in-memory interface for preview.
-                                        They are not being saved to a persistent secure
-                                        Vault by this frontend implementation.
+                                        Files added to your Vault are saved in persistent
+                                        browser storage and associated with your logged-in
+                                        account. They remain available after refreshing
+                                        or reopening the application in the same browser.
+                                        This storage is not currently encrypted by a
+                                        connected backend encryption service.
                                     </p>
                                 </div>
 
@@ -646,10 +763,9 @@ export default function Vault() {
                                     </div>
                                     <p className="mt-3 text-sm leading-6 text-gray-300">
                                         The encryption service is currently shown as
-                                        not connected in this frontend. Do not treat
-                                        this local preview as encrypted storage or
-                                        upload confidential documents on the assumption
-                                        that this page provides secure persistence.
+                                        not connected. Browser persistence does not
+                                        mean that your files are encrypted or stored
+                                        securely in the cloud.
                                     </p>
                                 </div>
 
@@ -668,6 +784,7 @@ export default function Vault() {
                                 </div>
 
                                 <button
+                                    type="button"
                                     onClick={() => setSecurityOpen(false)}
                                     className="w-full rounded-xl bg-gradient-to-r from-[#FFE08A] via-[#FFC533] to-[#F5A623] px-5 py-3.5 font-semibold text-[#17100A] shadow-[0_0_25px_rgba(255,181,45,0.2)] transition hover:brightness-110"
                                 >

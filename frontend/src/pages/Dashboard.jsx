@@ -1,4 +1,4 @@
-
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
     ShieldCheck,
@@ -14,6 +14,11 @@ import {
     Sparkles,
 } from "lucide-react";
 import { motion } from "framer-motion";
+import { getAnalytics } from "../utils/privoraStats";
+import {
+    getVaultUserId,
+    getVaultFiles,
+} from "../utils/vaultStorage";
 
 const particles = [
     { top: "8%", left: "8%", delay: "0s" },
@@ -27,140 +32,205 @@ const particles = [
     { top: "42%", left: "92%", delay: "1.2s" },
 ];
 
+function formatTime(date) {
+    if (!date) return "";
+    return new Date(date).toLocaleString([], {
+        dateStyle: "medium",
+        timeStyle: "short",
+    });
+}
+
 function Dashboard() {
     const navigate = useNavigate();
+
+    const [analytics, setAnalytics] = useState({
+        scans: [],
+        activities: [],
+    });
+
+    const [vaultDocuments, setVaultDocuments] = useState([]);
+
+    useEffect(() => {
+        let isMounted = true;
+
+        const refreshDashboard = async () => {
+            // Refresh analytics
+            const analyticsData = getAnalytics();
+
+            if (isMounted) {
+                setAnalytics({
+                    scans: analyticsData?.scans || [],
+                    activities: analyticsData?.activities || [],
+                });
+            }
+
+            // Fetch Vault documents from IndexedDB
+            try {
+                const userId = getVaultUserId();
+
+                if (!userId) {
+                    if (isMounted) {
+                        setVaultDocuments([]);
+                    }
+                    return;
+                }
+
+                const documents = await getVaultFiles(userId);
+
+                if (isMounted) {
+                    setVaultDocuments(
+                        Array.isArray(documents) ? documents : []
+                    );
+                }
+            } catch (error) {
+                console.error(
+                    "Failed to fetch Vault documents:",
+                    error
+                );
+
+                if (isMounted) {
+                    setVaultDocuments([]);
+                }
+            }
+        };
+
+        refreshDashboard();
+
+        window.addEventListener(
+            "privora-analytics-updated",
+            refreshDashboard
+        );
+
+        window.addEventListener(
+            "privora-vault-updated",
+            refreshDashboard
+        );
+
+        window.addEventListener("storage", refreshDashboard);
+
+        return () => {
+            isMounted = false;
+
+            window.removeEventListener(
+                "privora-analytics-updated",
+                refreshDashboard
+            );
+
+            window.removeEventListener(
+                "privora-vault-updated",
+                refreshDashboard
+            );
+
+            window.removeEventListener(
+                "storage",
+                refreshDashboard
+            );
+        };
+    }, []);
+
+    const documentsScanned = analytics.scans.length;
+
+    const itemsDetected = analytics.scans.reduce(
+        (total, scan) =>
+            total + (Number(scan.detectionCount) || 0),
+        0
+    );
+
+    const documentsProtected = analytics.scans.filter(
+        (scan) => scan.protected
+    ).length;
+
+    const secureDocuments = vaultDocuments.length;
 
     const stats = [
         {
             label: "Documents Scanned",
-            value: "0",
-            description: "Start your first document scan",
+            value: documentsScanned,
+            description: "Successfully analysed documents",
             icon: FileSearch,
         },
         {
             label: "Items Detected",
-            value: "0",
+            value: itemsDetected,
             description: "Sensitive items identified",
             icon: ScanSearch,
         },
         {
             label: "Documents Protected",
-            value: "0",
-            description: "Documents with redactions",
+            value: documentsProtected,
+            description: "Documents with redactions applied",
             icon: ShieldCheck,
         },
         {
             label: "Secure Documents",
-            value: "0",
-            description: "Stored in your vault",
+            value: secureDocuments,
+            description: "Documents added to your vault",
             icon: LockKeyhole,
         },
     ];
 
+    const recentActivities = [
+        ...new Map(
+            (analytics.activities || []).map((activity) => [
+                activity.id,
+                activity,
+            ])
+        ).values(),
+    ]
+        .sort(
+            (a, b) =>
+                new Date(b.createdAt) - new Date(a.createdAt)
+        )
+        .slice(0, 5);
+
     return (
         <div className="relative min-h-screen overflow-hidden bg-[#080808] text-[#F5F5F5]">
-
             <style>{`
                 @keyframes starFloat {
-                    0%, 100% {
-                        opacity: .2;
-                        transform: scale(.7);
-                    }
-                    50% {
-                        opacity: 1;
-                        transform: scale(1.5);
-                    }
+                    0%, 100% { opacity: .2; transform: scale(.7); }
+                    50% { opacity: 1; transform: scale(1.5); }
                 }
-
                 @keyframes leftShootingStar {
-                    0% {
-                        transform: translate(-50px, -30px) rotate(25deg);
-                        opacity: 0;
-                    }
+                    0% { transform: translate(-50px, -30px) rotate(25deg); opacity: 0; }
                     10% { opacity: 1; }
                     70% { opacity: .9; }
-                    100% {
-                        transform: translate(260px, 125px) rotate(25deg);
-                        opacity: 0;
-                    }
+                    100% { transform: translate(260px, 125px) rotate(25deg); opacity: 0; }
                 }
-
                 @keyframes rightShootingStar {
-                    0% {
-                        transform: translate(80px, -50px) rotate(135deg);
-                        opacity: 0;
-                    }
+                    0% { transform: translate(80px, -50px) rotate(135deg); opacity: 0; }
                     10% { opacity: 1; }
                     65% { opacity: .95; }
-                    100% {
-                        transform: translate(-280px, 190px) rotate(135deg);
-                        opacity: 0;
-                    }
+                    100% { transform: translate(-280px, 190px) rotate(135deg); opacity: 0; }
                 }
-
                 @keyframes orbitRotate {
                     from { transform: rotate(0deg); }
                     to { transform: rotate(360deg); }
                 }
-
                 @keyframes reverseOrbit {
                     from { transform: rotate(360deg); }
                     to { transform: rotate(0deg); }
                 }
-
                 @keyframes goldPulse {
-                    0%, 100% {
-                        opacity: .45;
-                        filter: brightness(.9);
-                    }
-                    50% {
-                        opacity: 1;
-                        filter: brightness(1.4);
-                    }
+                    0%, 100% { opacity: .45; filter: brightness(.9); }
+                    50% { opacity: 1; filter: brightness(1.4); }
                 }
-
                 @keyframes lineGlow {
                     0%, 100% { opacity: .12; }
                     50% { opacity: .5; }
                 }
-
-                .gold-star {
-                    animation: starFloat 3s ease-in-out infinite;
-                }
-
-                .left-shooting-star,
-                .right-shooting-star {
+                .gold-star { animation: starFloat 3s ease-in-out infinite; }
+                .left-shooting-star, .right-shooting-star {
                     position: absolute;
                     height: 2px;
                     border-radius: 999px;
                     pointer-events: none;
                     transform-origin: center;
-                    background: linear-gradient(
-                        90deg,
-                        transparent 0%,
-                        rgba(255, 122, 0, .25) 25%,
-                        #FFB000 65%,
-                        #FFF0B3 88%,
-                        #FFFFFF 100%
-                    );
-                    box-shadow:
-                        0 0 5px #FFF0B3,
-                        0 0 12px #FFB000,
-                        0 0 24px rgba(255, 122, 0, .8);
+                    background: linear-gradient(90deg, transparent 0%, rgba(255,122,0,.25) 25%, #FFB000 65%, #FFF0B3 88%, #FFFFFF 100%);
+                    box-shadow: 0 0 5px #FFF0B3, 0 0 12px #FFB000, 0 0 24px rgba(255,122,0,.8);
                 }
-
-                .left-shooting-star {
-                    width: 135px;
-                    animation: leftShootingStar 7s ease-out infinite;
-                }
-
-                .right-shooting-star {
-                    width: 155px;
-                    animation: rightShootingStar 6s ease-out infinite;
-                }
-
-                .left-shooting-star::after,
-                .right-shooting-star::after {
+                .left-shooting-star { width: 135px; animation: leftShootingStar 7s ease-out infinite; }
+                .right-shooting-star { width: 155px; animation: rightShootingStar 6s ease-out infinite; }
+                .left-shooting-star::after, .right-shooting-star::after {
                     content: "";
                     position: absolute;
                     right: 0;
@@ -170,50 +240,25 @@ function Dashboard() {
                     border-radius: 50%;
                     transform: translate(50%, -50%);
                     background: #FFFFFF;
-                    box-shadow:
-                        0 0 7px 2px #FFF0B3,
-                        0 0 15px 4px #FFB000;
+                    box-shadow: 0 0 7px 2px #FFF0B3, 0 0 15px 4px #FFB000;
                 }
-
-                .orbit-one {
-                    animation: orbitRotate 22s linear infinite;
-                }
-
-                .orbit-two {
-                    animation: reverseOrbit 30s linear infinite;
-                }
-
-                .gold-glow {
-                    animation: goldPulse 4s ease-in-out infinite;
-                }
-
-                .left-orbit-glow {
-                    animation: lineGlow 5s ease-in-out infinite;
-                }
-
+                .orbit-one { animation: orbitRotate 22s linear infinite; }
+                .orbit-two { animation: reverseOrbit 30s linear infinite; }
+                .gold-glow { animation: goldPulse 4s ease-in-out infinite; }
+                .left-orbit-glow { animation: lineGlow 5s ease-in-out infinite; }
                 .gold-card {
                     position: relative;
                     overflow: hidden;
-                    transition:
-                        border-color .3s ease,
-                        box-shadow .3s ease,
-                        transform .3s ease;
+                    transition: border-color .3s ease, box-shadow .3s ease, transform .3s ease;
                 }
-
                 .gold-card:hover {
                     border-color: rgba(255,176,0,.55);
                     box-shadow: 0 0 30px rgba(255,176,0,.10);
                     transform: translateY(-3px);
                 }
-
                 @media (prefers-reduced-motion: reduce) {
-                    .gold-star,
-                    .left-shooting-star,
-                    .right-shooting-star,
-                    .orbit-one,
-                    .orbit-two,
-                    .gold-glow,
-                    .left-orbit-glow {
+                    .gold-star, .left-shooting-star, .right-shooting-star,
+                    .orbit-one, .orbit-two, .gold-glow, .left-orbit-glow {
                         animation: none !important;
                     }
                 }
@@ -221,7 +266,6 @@ function Dashboard() {
 
             {/* Background decorations */}
             <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-
                 <div className="absolute -left-40 top-20 h-96 w-96 rounded-full bg-[#FFB000]/[0.035] blur-[120px]" />
                 <div className="absolute right-0 top-20 h-[500px] w-[500px] rounded-full bg-[#FF7A00]/[0.045] blur-[140px]" />
 
@@ -237,20 +281,17 @@ function Dashboard() {
                     />
                 ))}
 
-                {/* Left shooting stars */}
-                <div className="left-shooting-star" style={{ top: "12%", left: "1%", animationDelay: "0s" }} />
+                <div className="left-shooting-star" style={{ top: "12%", left: "1%" }} />
                 <div className="left-shooting-star" style={{ top: "35%", left: "4%", animationDelay: "3s" }} />
                 <div className="left-shooting-star" style={{ top: "68%", left: "0%", animationDelay: "5s" }} />
                 <div className="left-shooting-star" style={{ top: "88%", left: "8%", animationDelay: "7s" }} />
 
-                {/* Right shooting stars */}
-                <div className="right-shooting-star" style={{ top: "14%", right: "8%", animationDelay: "0.5s" }} />
+                <div className="right-shooting-star" style={{ top: "14%", right: "8%", animationDelay: ".5s" }} />
                 <div className="right-shooting-star" style={{ top: "22%", left: "48%", animationDelay: "3.5s" }} />
                 <div className="right-shooting-star" style={{ top: "42%", right: "3%", animationDelay: "2s" }} />
                 <div className="right-shooting-star" style={{ top: "66%", right: "5%", animationDelay: "4.5s" }} />
                 <div className="right-shooting-star" style={{ top: "84%", right: "15%", animationDelay: "1.5s" }} />
 
-                {/* Left orbital decoration */}
                 <svg
                     className="left-orbit-glow absolute -left-[260px] top-[8%] h-[650px] w-[560px]"
                     viewBox="0 0 560 650"
@@ -264,9 +305,7 @@ function Dashboard() {
                 </svg>
             </div>
 
-            {/* Dashboard content */}
             <div className="relative z-10 mx-auto max-w-7xl px-4 py-8 sm:px-6 md:px-10 md:py-10">
-
                 {/* Hero */}
                 <motion.section
                     initial={{ opacity: 0, y: 20 }}
@@ -277,12 +316,10 @@ function Dashboard() {
                     <div className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full bg-[#FF7A00]/15 blur-[100px]" />
                     <div className="pointer-events-none absolute bottom-[-160px] right-[-40px] h-72 w-[650px] rounded-[50%] border-t border-[#FFB000]/40" />
 
-                    {/* Shield illustration */}
                     <div className="pointer-events-none absolute right-[-20px] top-0 hidden h-full w-[45%] items-center justify-center xl:flex">
                         <div className="absolute h-[360px] w-[360px] rounded-full bg-[#FF7A00]/10 blur-[100px]" />
                         <div className="orbit-one absolute h-[290px] w-[430px] rounded-[50%] border border-[#FFB000]/35" />
                         <div className="orbit-two absolute h-[240px] w-[390px] rounded-[50%] border border-[#FFF0B3]/20" />
-
                         <img
                             src="/images/privora-shield.png"
                             alt="Privora radiant golden security shield"
@@ -311,6 +348,7 @@ function Dashboard() {
                         </p>
 
                         <button
+                            type="button"
                             onClick={() => navigate("/scanner")}
                             className="mt-8 flex items-center gap-3 rounded-xl bg-gradient-to-r from-[#FFF0B3] via-[#FFC533] to-[#FFB000] px-6 py-3.5 text-sm font-bold text-[#170E03] shadow-[0_0_25px_rgba(255,176,0,.25)] transition hover:scale-[1.04] hover:shadow-[0_0_40px_rgba(255,176,0,.4)]"
                         >
@@ -351,11 +389,9 @@ function Dashboard() {
                                             <Icon className="h-4 w-4 text-[#FFC533]" />
                                         </div>
                                     </div>
-
                                     <p className="relative z-10 mt-5 text-3xl font-bold">
                                         {stat.value}
                                     </p>
-
                                     <p className="relative z-10 mt-2 text-[11px] text-neutral-500">
                                         {stat.description}
                                     </p>
@@ -367,7 +403,6 @@ function Dashboard() {
 
                 {/* Quick actions */}
                 <section className="mt-10 grid gap-5 lg:grid-cols-2">
-
                     <div className="gold-card rounded-2xl border border-[#FFB000]/20 bg-gradient-to-br from-[#19130B] to-[#101010] p-6">
                         <div className="flex items-center gap-3">
                             <div className="rounded-xl border border-[#FFB000]/25 bg-[#FFB000]/10 p-3">
@@ -380,8 +415,8 @@ function Dashboard() {
                                 </p>
                             </div>
                         </div>
-
                         <button
+                            type="button"
                             onClick={() => navigate("/scanner")}
                             className="mt-7 flex w-full items-center justify-between rounded-xl border border-[#FFB000]/20 bg-black/20 px-4 py-3 text-xs font-semibold transition hover:border-[#FFC533]/60 hover:bg-[#FFB000]/[0.06] hover:text-[#FFF0B3]"
                         >
@@ -402,8 +437,8 @@ function Dashboard() {
                                 </p>
                             </div>
                         </div>
-
                         <button
+                            type="button"
                             onClick={() => navigate("/vault")}
                             className="mt-7 flex w-full items-center justify-between rounded-xl border border-[#FFB000]/20 bg-black/20 px-4 py-3 text-xs font-semibold transition hover:border-[#FFC533]/60 hover:bg-[#FFB000]/[0.06] hover:text-[#FFF0B3]"
                         >
@@ -425,26 +460,56 @@ function Dashboard() {
                         <FileText className="h-5 w-5 text-[#FFC533]" />
                     </div>
 
-                    <div className="relative z-10 flex flex-col items-center justify-center py-12 text-center">
-                        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#FFB000]/25 bg-[#FFB000]/[0.07]">
-                            <FileText className="h-6 w-6 text-[#FFC533]/80" />
+                    {recentActivities.length > 0 ? (
+                        <div className="relative z-10 mt-5 space-y-3">
+                            {recentActivities.map((activity) => (
+                                <div
+                                    key={activity.id}
+                                    className="flex items-center gap-3 rounded-xl border border-[#FFB000]/15 bg-black/25 p-4"
+                                >
+                                    <div className="rounded-xl border border-[#FFB000]/25 bg-[#FFB000]/10 p-2.5">
+                                        {activity.type === "protect" ? (
+                                            <ShieldCheck className="h-4 w-4 text-[#FFC533]" />
+                                        ) : activity.type === "vault" ? (
+                                            <LockKeyhole className="h-4 w-4 text-[#FFC533]" />
+                                        ) : (
+                                            <FileSearch className="h-4 w-4 text-[#FFC533]" />
+                                        )}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-sm font-medium text-neutral-200">
+                                            {activity.description}
+                                        </p>
+                                        <p className="mt-1 truncate text-xs text-neutral-500">
+                                            {activity.fileName}
+                                        </p>
+                                    </div>
+                                    <span className="shrink-0 text-[10px] text-neutral-500">
+                                        {formatTime(activity.createdAt)}
+                                    </span>
+                                </div>
+                            ))}
                         </div>
-
-                        <p className="text-sm font-medium text-neutral-300">
-                            No activity yet
-                        </p>
-
-                        <p className="mt-2 max-w-xs text-xs leading-6 text-neutral-500">
-                            Your document scanning and redaction activity will appear here.
-                        </p>
-
-                        <button
-                            onClick={() => navigate("/scanner")}
-                            className="mt-5 text-xs font-semibold text-[#FFC533] transition hover:text-[#FFF0B3]"
-                        >
-                            Scan your first document →
-                        </button>
-                    </div>
+                    ) : (
+                        <div className="relative z-10 flex flex-col items-center justify-center py-12 text-center">
+                            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#FFB000]/25 bg-[#FFB000]/[0.07]">
+                                <FileText className="h-6 w-6 text-[#FFC533]/80" />
+                            </div>
+                            <p className="text-sm font-medium text-neutral-300">
+                                No activity yet
+                            </p>
+                            <p className="mt-2 max-w-xs text-xs leading-6 text-neutral-500">
+                                Your document scanning and redaction activity will appear here.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => navigate("/scanner")}
+                                className="mt-5 text-xs font-semibold text-[#FFC533] transition hover:text-[#FFF0B3]"
+                            >
+                                Scan your first document →
+                            </button>
+                        </div>
+                    )}
                 </section>
             </div>
         </div>

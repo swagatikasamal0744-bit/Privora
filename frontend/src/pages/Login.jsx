@@ -1,36 +1,129 @@
+
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Mail, Lock, ArrowRight } from "lucide-react";
 import AuthLayout, { AuthField } from "../components/AuthLayout.jsx";
 
+function getUsers() {
+  try {
+    return JSON.parse(localStorage.getItem("privora-users") || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function fromHex(hex) {
+  return new Uint8Array(
+    hex.match(/.{1,2}/g).map((byte) => parseInt(byte, 16))
+  );
+}
+
+function toHex(bytes) {
+  return Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function hashPassword(password, salt) {
+  const encoder = new TextEncoder();
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt,
+      iterations: 150000,
+      hash: "SHA-256",
+    },
+    key,
+    256
+  );
+
+  return toHex(new Uint8Array(bits));
+}
+
 function Login() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("");
+  const location = useLocation();
+
+  const [email, setEmail] = useState(location.state?.email || "");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState("");
+  const [successMessage, setSuccessMessage] = useState(
+    location.state?.message || ""
+  );
   const [loading, setLoading] = useState(false);
 
   function validate() {
     const e = {};
-    if (!/^\S+@\S+\.\S+$/.test(email)) e.email = "Enter a valid email address.";
-    if (!password) e.password = "Enter your password.";
+
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      e.email = "Enter a valid email address.";
+    }
+
+    if (!password) {
+      e.password = "Enter your password.";
+    }
+
     setErrors(e);
     return Object.keys(e).length === 0;
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
+
     setServerError("");
+    setSuccessMessage("");
+
     if (!validate()) return;
 
     setLoading(true);
+
     try {
-      // TODO: send { email, password } to the backend login API
-      // once the backend team shares the address and response format.
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      const normalizedEmail = email.trim().toLowerCase();
+      const users = getUsers();
+
+      const existingUser = users.find(
+        (user) => user.email === normalizedEmail
+      );
+
+      if (!existingUser) {
+        setServerError(
+          "Account not found. Please sign up first."
+        );
+        return;
+      }
+
+      const salt = fromHex(existingUser.salt);
+      const enteredPasswordHash = await hashPassword(password, salt);
+
+      if (enteredPasswordHash !== existingUser.passwordHash) {
+        setServerError("Incorrect password. Please try again.");
+        return;
+      }
+
+      const sessionUser = {
+        id: existingUser.id,
+        name: existingUser.name,
+        email: existingUser.email,
+      };
+
+      localStorage.setItem(
+        "privora-current-user",
+        JSON.stringify(sessionUser)
+      );
+
       navigate("/dashboard");
-    } catch {
+    } catch (error) {
+      console.error("Login error:", error);
       setServerError("Could not log in. Please try again.");
     } finally {
       setLoading(false);
@@ -51,6 +144,12 @@ function Login() {
       }
     >
       <form onSubmit={handleSubmit} noValidate>
+        {successMessage && (
+          <p className="mb-4 text-sm text-green-400">
+            {successMessage}
+          </p>
+        )}
+
         <AuthField
           label="Email"
           icon={Mail}
@@ -61,6 +160,7 @@ function Login() {
           autoComplete="email"
           error={errors.email}
         />
+
         <AuthField
           label="Password"
           icon={Lock}
@@ -73,7 +173,9 @@ function Login() {
         />
 
         {serverError && (
-          <p className="mb-3 text-sm text-red-400">{serverError}</p>
+          <p className="mb-3 text-sm text-red-400">
+            {serverError}
+          </p>
         )}
 
         <button

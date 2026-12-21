@@ -4,43 +4,13 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 
 import {
-    ArrowLeft,
-    ShieldCheck,
-    ScanSearch,
-    Mail,
-    Phone,
-    Check,
-    Copy,
-    Download,
-    Eye,
-    EyeOff,
-    FileText,
-    RefreshCw,
-    AlertCircle,
-    LockKeyhole,
-    CheckCircle2,
-    CreditCard,
-    User,
-    MapPin,
-    CalendarDays,
-    FileBadge,
-    IdCard,
-    GraduationCap,
-    BriefcaseBusiness,
-    KeyRound,
-    ShieldAlert,
-    HeartPulse,
-    Wallet,
-    Building2,
-    Fingerprint,
-    Smartphone,
-    Hash,
-    Globe,
-    Sparkles,
-    Car,
-    ChevronDown,
-    ChevronUp,
-    ListFilter,
+    ArrowLeft, ShieldCheck, ScanSearch, Mail, Phone, Check, Copy,
+    Download, Eye, EyeOff, FileText, RefreshCw, AlertCircle,
+    LockKeyhole, CheckCircle2, CreditCard, User, MapPin,
+    CalendarDays, FileBadge, IdCard, GraduationCap,
+    BriefcaseBusiness, KeyRound, ShieldAlert, HeartPulse,
+    Wallet, Building2, Fingerprint, Smartphone, Hash, Globe,
+    Sparkles, Car, ChevronDown, ChevronUp, ListFilter,
 } from "lucide-react";
 
 import { detectSensitiveInfo } from "../utils/detectSensitiveInfo";
@@ -49,6 +19,12 @@ import {
     redactDocumentDownloadApi,
     redactFileDownloadApi,
 } from "../utils/api";
+
+import {
+    recordScan,
+    updateScanDetections,
+    recordProtection,
+} from "../utils/privoraStats";
 
 const CATEGORY_INFO = {
     EMAIL: { label: "Email Address", icon: Mail, color: "text-cyan-300" },
@@ -93,7 +69,6 @@ function getSavedRedactionMode() {
         const settings = JSON.parse(
             localStorage.getItem("privora-settings") || "{}"
         );
-
         return settings.autoRedact === true ? "automatic" : "confirm";
     } catch {
         return "confirm";
@@ -108,9 +83,16 @@ function Results() {
     const fileName = location.state?.fileName || "Untitled Document";
     const sourceFile = location.state?.sourceFile || null;
 
-    // Read the redaction mode saved in Settings.
-    const [redactionMode] = useState(getSavedRedactionMode);
+    // Keep one scan ID for this Results page.
+    const scanId = useMemo(() => {
+        return (
+            location.state?.scanId ||
+            globalThis.crypto?.randomUUID?.() ||
+            `${Date.now()}-${Math.random().toString(36).slice(2)}`
+        );
+    }, [location.state?.scanId]);
 
+    const [redactionMode] = useState(getSavedRedactionMode);
     const automaticMode = redactionMode === "automatic";
 
     const [selectedIds, setSelectedIds] = useState(null);
@@ -122,42 +104,80 @@ function Results() {
 
     const [detections, setDetections] = useState([]);
     const [detectError, setDetectError] = useState("");
+    const [isDetecting, setIsDetecting] = useState(Boolean(documentText));
 
+    // Record this scan once when the Results page opens.
+    useEffect(() => {
+        if (!documentText) return;
+        recordScan(scanId, fileName);
+    }, [scanId, fileName, documentText]);
+
+    // Detect sensitive information using the backend, with local fallback.
     useEffect(() => {
         let cancelled = false;
+
         const run = async () => {
             if (!documentText) {
                 setDetections([]);
+                setIsDetecting(false);
                 return;
             }
+
             setDetectError("");
-            // Prefer backend detection (for integration). Fall back to local detector.
+            setIsDetecting(true);
+
             try {
                 const data = await detectSensitiveInfoApi(documentText);
                 const items = Array.isArray(data?.items) ? data.items : [];
-                const normalized = items.map((it, idx) => ({
-                    id: it.id ?? idx + 1,
-                    type: it.type,
-                    value: it.value,
-                    start: it.start,
-                    end: it.end,
-                    confidence: it.confidence || "high",
+
+                const normalized = items.map((item, index) => ({
+                    id: item.id ?? index + 1,
+                    type: item.type,
+                    value: item.value,
+                    start: item.start,
+                    end: item.end,
+                    confidence: item.confidence || "high",
                     selected: true,
                 }));
-                if (!cancelled) setDetections(normalized);
-            } catch (err) {
-                console.warn("Backend detection failed, using local detector:", err?.message || err);
+
                 if (!cancelled) {
-                    setDetectError("Backend detection unavailable; using local detection.");
-                    setDetections(detectSensitiveInfo(documentText));
+                    setDetections(normalized);
+                    updateScanDetections(scanId, normalized.length);
+                    setIsDetecting(false);
+                }
+            } catch (err) {
+                console.warn(
+                    "Backend detection failed, using local detector:",
+                    err?.message || err
+                );
+
+                if (!cancelled) {
+                    setDetectError(
+                        "Backend detection unavailable; using local detection."
+                    );
+
+                    const localResults = detectSensitiveInfo(documentText) || [];
+                    setDetections(localResults);
+                    updateScanDetections(scanId, localResults.length);
+                    setIsDetecting(false);
                 }
             }
         };
-        run();
-        return () => { cancelled = true; };
-    }, [documentText]);
 
-    // All detections are selected by default.
+        run();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [documentText, scanId]);
+
+    // In automatic mode, mark the scan protected after detections are ready.
+    useEffect(() => {
+        if (automaticMode && !isDetecting && detections.length > 0) {
+            recordProtection(scanId);
+        }
+    }, [automaticMode, isDetecting, detections.length, scanId]);
+
     const activeIds = useMemo(
         () =>
             selectedIds === null
@@ -175,7 +195,6 @@ function Results() {
         }, {});
     }, [detections]);
 
-    // Create the redacted document.
     const redactedText = useMemo(() => {
         const selectedDetections = detections
             .filter((item) => activeIds.has(item.id))
@@ -241,7 +260,6 @@ function Results() {
         );
     };
 
-    // Finds the surrounding line or paragraph for a detection.
     const getContext = (item) => {
         const start = item.start;
         const end = item.end;
@@ -257,7 +275,6 @@ function Results() {
         }
 
         const lineStart = documentText.lastIndexOf("\n", start - 1) + 1;
-
         const nextNewLine = documentText.indexOf("\n", end);
         const lineEnd =
             nextNewLine === -1 ? documentText.length : nextNewLine;
@@ -302,7 +319,6 @@ function Results() {
             }));
 
         try {
-            // Prefer backend-generated redacted document in the original format.
             const { blob, downloadName } = sourceFile
                 ? await redactFileDownloadApi({
                     file: sourceFile,
@@ -314,23 +330,34 @@ function Results() {
                     items: selectedDetections,
                     filename: fileName || "document.txt",
                 });
+
             const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = url;
-            link.download = downloadName || `Privora_Redacted_${fileName.replace(/\.[^/.]+$/, "")}.txt`;
+            link.download =
+                downloadName ||
+                `Privora_Redacted_${fileName.replace(/\.[^/.]+$/, "")}.txt`;
+
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
             URL.revokeObjectURL(url);
         } catch (err) {
-            console.warn("Backend redaction download failed, falling back to local download:", err?.message || err);
+            console.warn(
+                "Backend redaction download failed, using local download:",
+                err?.message || err
+            );
+
             const blob = new Blob([redactedText], {
                 type: "text/plain;charset=utf-8",
             });
+
             const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = url;
-            link.download = `Privora_Redacted_${fileName.replace(/\.[^/.]+$/, "")}.txt`;
+            link.download =
+                `Privora_Redacted_${fileName.replace(/\.[^/.]+$/, "")}.txt`;
+
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
@@ -340,11 +367,15 @@ function Results() {
         setDownloaded(true);
         setTimeout(() => setDownloaded(false), 2500);
     };
+
     const applyRedaction = () => {
         if (automaticMode || selectedCount === 0) return;
 
         setShowRedacted(true);
         setApplied(true);
+
+        // Update dashboard protection statistics.
+        recordProtection(scanId);
     };
 
     const renderHighlightedText = () => {
@@ -410,11 +441,10 @@ function Results() {
 
     const totalCategories = Object.keys(categoryCounts).length;
 
-    const formatValue = (value) => {
+    const formatValue = (value = "") => {
         if (value.length > 65) {
             return value.slice(0, 62) + "...";
         }
-
         return value;
     };
 
@@ -453,7 +483,6 @@ function Results() {
 
     return (
         <div className="relative min-h-screen text-white overflow-hidden bg-[#080808]">
-            {/* Background */}
             <div
                 className="pointer-events-none fixed inset-0 bg-cover bg-center bg-no-repeat"
                 style={{
@@ -540,14 +569,14 @@ function Results() {
                     <div className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[#D4AF37]/20 bg-[#D4AF37]/10">
                         <ScanSearch size={17} className="text-[#E9BE50]" />
                         <span className="text-sm text-[#F5D77F]">
-                            {detections.length} detections found
+                            {isDetecting ? "Detecting..." : `${detections.length} detections found`}
                         </span>
                     </div>
 
                     <div className="flex items-center gap-2 px-4 py-2 rounded-xl border border-green-400/20 bg-green-400/10">
                         <ShieldCheck size={17} className="text-green-300" />
                         <span className="text-sm text-green-200">
-                            {automaticMode ? "Automatically protected" : "Review ready"}
+                            {automaticMode ? "Automatic mode" : "Review ready"}
                         </span>
                     </div>
                 </div>
@@ -564,13 +593,13 @@ function Results() {
                     {[
                         {
                             label: "Total Detections",
-                            value: detections.length,
+                            value: isDetecting ? "..." : detections.length,
                             icon: ScanSearch,
                             color: "text-[#F4C95D]",
                         },
                         {
                             label: "Categories Found",
-                            value: totalCategories,
+                            value: isDetecting ? "..." : totalCategories,
                             icon: Fingerprint,
                             color: "text-purple-300",
                         },
@@ -607,10 +636,9 @@ function Results() {
                 </div>
 
                 {/* No detections */}
-                {detections.length === 0 && (
+                {!isDetecting && detections.length === 0 && (
                     <div className="mb-8 rounded-2xl border border-green-400/20 bg-green-400/10 p-6 flex gap-4 items-start">
                         <CheckCircle2 className="text-green-300 shrink-0" size={25} />
-
                         <div>
                             <h3 className="font-semibold text-green-200">
                                 No sensitive information detected
@@ -623,7 +651,7 @@ function Results() {
                     </div>
                 )}
 
-                {/* Detection overview - confirmation mode only */}
+                {/* Detection overview */}
                 {!automaticMode && detections.length > 0 && (
                     <section className="mb-9">
                         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -672,15 +700,9 @@ function Results() {
                                             </p>
 
                                             {isExpanded ? (
-                                                <ChevronUp
-                                                    size={15}
-                                                    className="text-[#F4C95D] shrink-0"
-                                                />
+                                                <ChevronUp size={15} className="text-[#F4C95D] shrink-0" />
                                             ) : (
-                                                <ChevronDown
-                                                    size={15}
-                                                    className="text-gray-500 shrink-0"
-                                                />
+                                                <ChevronDown size={15} className="text-gray-500 shrink-0" />
                                             )}
                                         </div>
                                     </button>
@@ -688,7 +710,6 @@ function Results() {
                             })}
                         </div>
 
-                        {/* Expanded category findings */}
                         <AnimatePresence>
                             {expandedCategory && (
                                 <motion.div
@@ -703,17 +724,13 @@ function Results() {
                                         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                                             <div className="flex items-center gap-3">
                                                 <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/10 flex items-center justify-center">
-                                                    <ListFilter
-                                                        className="text-[#F4C95D]"
-                                                        size={20}
-                                                    />
+                                                    <ListFilter className="text-[#F4C95D]" size={20} />
                                                 </div>
 
                                                 <div>
                                                     <h3 className="font-bold text-white">
                                                         {CATEGORY_INFO[expandedCategory]?.label || expandedCategory}
                                                     </h3>
-
                                                     <p className="text-xs text-gray-400 mt-1">
                                                         {expandedDetections.length} matching finding(s) in this document
                                                     </p>
@@ -740,12 +757,10 @@ function Results() {
                                                             Finding {index + 1}
                                                         </span>
 
-                                                        <span
-                                                            className={`text-[10px] px-2 py-1 rounded-full ${item.confidence === "high"
-                                                                    ? "bg-green-400/10 text-green-300"
-                                                                    : "bg-yellow-400/10 text-yellow-300"
-                                                                }`}
-                                                        >
+                                                        <span className={`text-[10px] px-2 py-1 rounded-full ${item.confidence === "high"
+                                                                ? "bg-green-400/10 text-green-300"
+                                                                : "bg-yellow-400/10 text-yellow-300"
+                                                            }`}>
                                                             {item.confidence || "medium"} confidence
                                                         </span>
                                                     </div>
@@ -754,7 +769,6 @@ function Results() {
                                                         <p className="text-[10px] tracking-wider text-[#D9B957] mb-1">
                                                             DETECTED VALUE
                                                         </p>
-
                                                         <p className="text-sm font-semibold text-[#FFF0B3] break-all">
                                                             {item.value}
                                                         </p>
@@ -764,7 +778,6 @@ function Results() {
                                                         <p className="text-[10px] tracking-wider text-gray-500 mb-2">
                                                             FOUND IN DOCUMENT
                                                         </p>
-
                                                         <p className="text-xs sm:text-sm text-gray-300 leading-6 break-words">
                                                             {getContext(item)}
                                                         </p>
@@ -780,27 +793,21 @@ function Results() {
                 )}
 
                 {/* Main workspace */}
-                <div
-                    className={`grid grid-cols-1 gap-6 ${automaticMode ? "max-w-5xl mx-auto" : "xl:grid-cols-2"
-                        }`}
-                >
+                <div className={`grid grid-cols-1 gap-6 ${automaticMode ? "max-w-5xl mx-auto" : "xl:grid-cols-2"
+                    }`}>
 
-                    {/* Detection list - confirmation mode only */}
+                    {/* Detection list */}
                     {!automaticMode && (
                         <section className="rounded-2xl border border-[#D4AF37]/20 bg-[#0C0B09]/95 backdrop-blur-xl overflow-hidden shadow-2xl">
                             <div className="p-5 sm:p-6 border-b border-white/10">
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                     <div>
                                         <div className="flex items-center gap-2">
-                                            <Fingerprint
-                                                className="text-[#F4C95D]"
-                                                size={21}
-                                            />
+                                            <Fingerprint className="text-[#F4C95D]" size={21} />
                                             <h2 className="text-lg font-bold">
                                                 Detected Information
                                             </h2>
                                         </div>
-
                                         <p className="text-gray-400 text-xs mt-2">
                                             Select the individual findings you want to redact.
                                         </p>
@@ -813,15 +820,15 @@ function Results() {
 
                                 <div className="flex gap-3 mt-5">
                                     <button
+                                        type="button"
                                         onClick={selectAll}
                                         className="text-xs font-semibold text-[#F4C95D] hover:text-white transition"
                                     >
                                         Select All
                                     </button>
-
                                     <span className="text-gray-700">|</span>
-
                                     <button
+                                        type="button"
                                         onClick={deselectAll}
                                         className="text-xs font-semibold text-gray-400 hover:text-white transition"
                                     >
@@ -831,19 +838,23 @@ function Results() {
                             </div>
 
                             <div className="p-4 sm:p-5 max-h-[620px] overflow-y-auto space-y-3">
-                                {detections.length === 0 && (
+                                {isDetecting && (
+                                    <div className="text-center py-12 text-gray-400">
+                                        <RefreshCw size={30} className="mx-auto mb-3 animate-spin text-[#F4C95D]" />
+                                        Analysing your document...
+                                    </div>
+                                )}
+
+                                {!isDetecting && detections.length === 0 && (
                                     <div className="text-center py-12 text-gray-500">
-                                        <ShieldCheck
-                                            size={36}
-                                            className="mx-auto mb-3 text-green-300"
-                                        />
+                                        <ShieldCheck size={36} className="mx-auto mb-3 text-green-300" />
                                         No detections to review.
                                     </div>
                                 )}
 
                                 {detections.map((item, index) => {
                                     const info = CATEGORY_INFO[item.type] || {
-                                        label: item.type.replaceAll("_", " "),
+                                        label: (item.type || "UNKNOWN").replaceAll("_", " "),
                                         icon: ShieldAlert,
                                         color: "text-[#E9BE50]",
                                     };
@@ -857,9 +868,7 @@ function Results() {
                                             key={`${item.id}-${index}`}
                                             initial={{ opacity: 0, x: -10 }}
                                             animate={{ opacity: 1, x: 0 }}
-                                            transition={{
-                                                delay: Math.min(index * 0.025, 0.3),
-                                            }}
+                                            transition={{ delay: Math.min(index * 0.025, 0.3) }}
                                             onClick={() => toggleDetection(item)}
                                             className={`w-full text-left cursor-pointer rounded-xl border p-4 transition-all ${isSelected
                                                     ? "border-[#D4AF37]/50 bg-[#D4AF37]/[0.07]"
@@ -867,12 +876,8 @@ function Results() {
                                                 }`}
                                         >
                                             <div className="flex items-start gap-3">
-                                                <div
-                                                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${isSelected
-                                                            ? "bg-[#D4AF37]/15"
-                                                            : "bg-white/5"
-                                                        }`}
-                                                >
+                                                <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${isSelected ? "bg-[#D4AF37]/15" : "bg-white/5"
+                                                    }`}>
                                                     <Icon size={18} className={info.color} />
                                                 </div>
 
@@ -881,31 +886,23 @@ function Results() {
                                                         <p className="text-sm font-semibold text-white">
                                                             {info.label}
                                                         </p>
-
-                                                        <span
-                                                            className={`text-[10px] px-2 py-1 rounded-full ${item.confidence === "high"
-                                                                    ? "bg-green-400/10 text-green-300"
-                                                                    : "bg-yellow-400/10 text-yellow-300"
-                                                                }`}
-                                                        >
+                                                        <span className={`text-[10px] px-2 py-1 rounded-full ${item.confidence === "high"
+                                                                ? "bg-green-400/10 text-green-300"
+                                                                : "bg-yellow-400/10 text-yellow-300"
+                                                            }`}>
                                                             {item.confidence || "medium"} confidence
                                                         </span>
                                                     </div>
-
                                                     <p className="text-xs text-gray-400 mt-2 break-all">
                                                         {formatValue(item.value)}
                                                     </p>
                                                 </div>
 
-                                                <div
-                                                    className={`w-5 h-5 shrink-0 rounded-md border flex items-center justify-center ${isSelected
-                                                            ? "bg-[#D4AF37] border-[#D4AF37] text-black"
-                                                            : "border-gray-500"
-                                                        }`}
-                                                >
-                                                    {isSelected && (
-                                                        <Check size={14} strokeWidth={3} />
-                                                    )}
+                                                <div className={`w-5 h-5 shrink-0 rounded-md border flex items-center justify-center ${isSelected
+                                                        ? "bg-[#D4AF37] border-[#D4AF37] text-black"
+                                                        : "border-gray-500"
+                                                    }`}>
+                                                    {isSelected && <Check size={14} strokeWidth={3} />}
                                                 </div>
                                             </div>
                                         </motion.button>
@@ -915,10 +912,7 @@ function Results() {
 
                             <div className="p-5 border-t border-white/10">
                                 <div className="flex items-start gap-2 text-gray-400 text-xs leading-5">
-                                    <AlertCircle
-                                        size={15}
-                                        className="text-[#D4AF37] shrink-0 mt-0.5"
-                                    />
+                                    <AlertCircle size={15} className="text-[#D4AF37] shrink-0 mt-0.5" />
                                     Only selected information will be replaced. Unselected
                                     information will remain visible.
                                 </div>
@@ -932,15 +926,11 @@ function Results() {
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>
                                     <div className="flex items-center gap-2">
-                                        <FileText
-                                            className="text-[#F4C95D]"
-                                            size={21}
-                                        />
+                                        <FileText className="text-[#F4C95D]" size={21} />
                                         <h2 className="text-lg font-bold">
                                             Document Preview
                                         </h2>
                                     </div>
-
                                     <p className="text-gray-400 text-xs mt-2">
                                         {automaticMode
                                             ? "Sensitive information has been automatically redacted."
@@ -948,23 +938,14 @@ function Results() {
                                     </p>
                                 </div>
 
-                                {/* Preview toggle */}
                                 {(automaticMode || applied) && (
                                     <button
-                                        onClick={() =>
-                                            setShowRedacted((previous) => !previous)
-                                        }
+                                        type="button"
+                                        onClick={() => setShowRedacted((previous) => !previous)}
                                         className="flex items-center gap-2 px-3 py-2 rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#F4C95D] text-xs font-semibold hover:bg-[#D4AF37]/20 transition"
                                     >
-                                        {showRedacted ? (
-                                            <Eye size={15} />
-                                        ) : (
-                                            <EyeOff size={15} />
-                                        )}
-
-                                        {showRedacted
-                                            ? "Redacted View"
-                                            : "Original View"}
+                                        {showRedacted ? <Eye size={15} /> : <EyeOff size={15} />}
+                                        {showRedacted ? "Redacted View" : "Original View"}
                                     </button>
                                 )}
                             </div>
@@ -973,9 +954,7 @@ function Results() {
                         <div className="p-4 sm:p-5">
                             <div className="flex items-center justify-between gap-2 mb-3">
                                 <span className="text-[10px] tracking-[0.2em] text-gray-500 font-bold">
-                                    {showRedacted
-                                        ? "PROTECTED DOCUMENT"
-                                        : "ORIGINAL DOCUMENT"}
+                                    {showRedacted ? "PROTECTED DOCUMENT" : "ORIGINAL DOCUMENT"}
                                 </span>
 
                                 {showRedacted && (
@@ -994,23 +973,21 @@ function Results() {
 
                             <div className="mt-4 flex flex-wrap gap-2">
                                 <button
+                                    type="button"
                                     onClick={copyResult}
                                     disabled={!automaticMode && !applied}
                                     className="flex-1 min-w-[120px] flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-3 text-sm font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                     {copied ? (
-                                        <CheckCircle2
-                                            size={16}
-                                            className="text-green-300"
-                                        />
+                                        <CheckCircle2 size={16} className="text-green-300" />
                                     ) : (
                                         <Copy size={16} />
                                     )}
-
                                     {copied ? "Copied!" : "Copy Result"}
                                 </button>
 
                                 <button
+                                    type="button"
                                     onClick={downloadResult}
                                     disabled={!automaticMode && !applied}
                                     className="flex-1 min-w-[120px] flex items-center justify-center gap-2 rounded-xl border border-[#D4AF37]/30 bg-[#D4AF37]/10 hover:bg-[#D4AF37]/20 text-[#F4C95D] py-3 text-sm font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
@@ -1020,14 +997,13 @@ function Results() {
                                     ) : (
                                         <Download size={16} />
                                     )}
-
                                     {downloaded ? "Downloaded" : "Download"}
                                 </button>
                             </div>
 
-                            {/* Apply button - confirmation mode only */}
                             {!automaticMode && (
                                 <button
+                                    type="button"
                                     onClick={applyRedaction}
                                     disabled={selectedCount === 0}
                                     className="w-full mt-3 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] via-[#F4C95D] to-[#D4AF37] text-black py-3.5 font-bold text-sm hover:brightness-110 transition disabled:opacity-40 disabled:cursor-not-allowed"
@@ -1037,14 +1013,9 @@ function Results() {
                                 </button>
                             )}
 
-                            {/* Automatic mode status */}
                             {automaticMode && (
                                 <div className="mt-4 rounded-xl border border-green-400/20 bg-green-400/10 p-4 flex items-start gap-3">
-                                    <CheckCircle2
-                                        size={20}
-                                        className="text-green-300 shrink-0"
-                                    />
-
+                                    <CheckCircle2 size={20} className="text-green-300 shrink-0" />
                                     <div>
                                         <p className="text-sm font-semibold text-green-200">
                                             Automatic redaction completed
@@ -1076,6 +1047,7 @@ function Results() {
                     </div>
 
                     <button
+                        type="button"
                         onClick={() => navigate("/scanner")}
                         className="flex items-center gap-2 text-[#F4C95D] hover:text-white text-sm font-semibold transition"
                     >
@@ -1085,7 +1057,7 @@ function Results() {
                 </div>
 
                 <p className="text-center text-[10px] text-gray-600 mt-8 tracking-wider">
-                    PRIVORA Â· YOUR PRIVACY, YOUR CONTROL
+                    PRIVORA · YOUR PRIVACY, YOUR CONTROL
                 </p>
             </div>
         </div>
