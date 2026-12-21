@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -44,6 +44,11 @@ import {
 } from "lucide-react";
 
 import { detectSensitiveInfo } from "../utils/detectSensitiveInfo";
+import {
+    detectSensitiveInfoApi,
+    redactDocumentDownloadApi,
+    redactFileDownloadApi,
+} from "../utils/api";
 
 const CATEGORY_INFO = {
     EMAIL: { label: "Email Address", icon: Mail, color: "text-cyan-300" },
@@ -101,6 +106,7 @@ function Results() {
 
     const documentText = location.state?.documentText || "";
     const fileName = location.state?.fileName || "Untitled Document";
+    const sourceFile = location.state?.sourceFile || null;
 
     // Read the redaction mode saved in Settings.
     const [redactionMode] = useState(getSavedRedactionMode);
@@ -114,16 +120,51 @@ function Results() {
     const [applied, setApplied] = useState(automaticMode);
     const [expandedCategory, setExpandedCategory] = useState(null);
 
-    const detections = useMemo(
-        () => detectSensitiveInfo(documentText),
-        [documentText]
-    );
+    const [detections, setDetections] = useState([]);
+    const [detectError, setDetectError] = useState("");
+
+    useEffect(() => {
+        let cancelled = false;
+        const run = async () => {
+            if (!documentText) {
+                setDetections([]);
+                return;
+            }
+            setDetectError("");
+            // Prefer backend detection (for integration). Fall back to local detector.
+            try {
+                const data = await detectSensitiveInfoApi(documentText);
+                const items = Array.isArray(data?.items) ? data.items : [];
+                const normalized = items.map((it, idx) => ({
+                    id: it.id ?? idx + 1,
+                    type: it.type,
+                    value: it.value,
+                    start: it.start,
+                    end: it.end,
+                    confidence: it.confidence || "high",
+                    selected: true,
+                }));
+                if (!cancelled) setDetections(normalized);
+            } catch (err) {
+                console.warn("Backend detection failed, using local detector:", err?.message || err);
+                if (!cancelled) {
+                    setDetectError("Backend detection unavailable; using local detection.");
+                    setDetections(detectSensitiveInfo(documentText));
+                }
+            }
+        };
+        run();
+        return () => { cancelled = true; };
+    }, [documentText]);
 
     // All detections are selected by default.
-    const activeIds =
-        selectedIds === null
-            ? new Set(detections.map((item) => item.id))
-            : selectedIds;
+    const activeIds = useMemo(
+        () =>
+            selectedIds === null
+                ? new Set(detections.map((item) => item.id))
+                : selectedIds,
+        [selectedIds, detections]
+    );
 
     const selectedCount = activeIds.size;
 
@@ -245,29 +286,60 @@ function Results() {
         }
     };
 
-    const downloadResult = () => {
+    const downloadResult = async () => {
         if (!automaticMode && !applied) return;
 
-        const blob = new Blob([redactedText], {
-            type: "text/plain;charset=utf-8",
-        });
+        const selectedDetections = detections
+            .filter((item) => activeIds.has(item.id))
+            .sort((a, b) => a.start - b.start)
+            .map((item) => ({
+                id: String(item.id),
+                type: item.type,
+                value: item.value,
+                start: item.start,
+                end: item.end,
+                confidence: item.confidence || "high",
+            }));
 
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-
-        link.href = url;
-        link.download = `Privora_Redacted_${fileName.replace(/\.[^/.]+$/, "")}.txt`;
-
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-
-        URL.revokeObjectURL(url);
+        try {
+            // Prefer backend-generated redacted document in the original format.
+            const { blob, downloadName } = sourceFile
+                ? await redactFileDownloadApi({
+                    file: sourceFile,
+                    items: selectedDetections,
+                    filename: fileName || sourceFile.name,
+                })
+                : await redactDocumentDownloadApi({
+                    text: documentText,
+                    items: selectedDetections,
+                    filename: fileName || "document.txt",
+                });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = downloadName || `Privora_Redacted_${fileName.replace(/\.[^/.]+$/, "")}.txt`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        } catch (err) {
+            console.warn("Backend redaction download failed, falling back to local download:", err?.message || err);
+            const blob = new Blob([redactedText], {
+                type: "text/plain;charset=utf-8",
+            });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `Privora_Redacted_${fileName.replace(/\.[^/.]+$/, "")}.txt`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
 
         setDownloaded(true);
         setTimeout(() => setDownloaded(false), 2500);
     };
-
     const applyRedaction = () => {
         if (automaticMode || selectedCount === 0) return;
 
@@ -479,6 +551,13 @@ function Results() {
                         </span>
                     </div>
                 </div>
+
+                {detectError && (
+                    <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+                        <AlertCircle size={18} className="shrink-0 mt-0.5" />
+                        <span>{detectError}</span>
+                    </div>
+                )}
 
                 {/* Statistics */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
@@ -1006,7 +1085,7 @@ function Results() {
                 </div>
 
                 <p className="text-center text-[10px] text-gray-600 mt-8 tracking-wider">
-                    PRIVORA · YOUR PRIVACY, YOUR CONTROL
+                    PRIVORA Â· YOUR PRIVACY, YOUR CONTROL
                 </p>
             </div>
         </div>

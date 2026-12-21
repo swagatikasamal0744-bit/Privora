@@ -26,6 +26,7 @@ import { motion } from "framer-motion";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import mammoth from "mammoth/mammoth.browser";
+import { extractDocumentApi } from "../utils/api";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
@@ -39,6 +40,7 @@ function Scanner() {
 
     const [documentText, setDocumentText] = useState("");
     const [fileName, setFileName] = useState("");
+    const [sourceFile, setSourceFile] = useState(null);
     const [error, setError] = useState("");
     const [isDragging, setIsDragging] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
@@ -128,18 +130,24 @@ function Scanner() {
         try {
             let extractedText = "";
 
-            if (extension === ".txt" || extension === ".csv") {
-                extractedText = await extractPlainText(file);
-            }
+            // Prefer backend extraction for consistent behavior; fall back to local extraction.
+            try {
+                const extracted = await extractDocumentApi(file);
+                extractedText = extracted?.text || "";
+            } catch (apiErr) {
+                console.warn("Backend extraction failed, falling back to local extraction:", apiErr?.message || apiErr);
 
-            if (extension === ".pdf") {
-                const arrayBuffer = await file.arrayBuffer();
-                extractedText = await extractPdfText(arrayBuffer);
-            }
-
-            if (extension === ".docx") {
-                const arrayBuffer = await file.arrayBuffer();
-                extractedText = await extractWordText(arrayBuffer);
+                if (extension === ".txt" || extension === ".csv") {
+                    extractedText = await extractPlainText(file);
+                } else if (extension === ".pdf") {
+                    const arrayBuffer = await file.arrayBuffer();
+                    extractedText = await extractPdfText(arrayBuffer);
+                } else if (extension === ".docx") {
+                    const arrayBuffer = await file.arrayBuffer();
+                    extractedText = await extractWordText(arrayBuffer);
+                } else {
+                    throw apiErr;
+                }
             }
 
             if (!extractedText.trim()) {
@@ -156,6 +164,7 @@ function Scanner() {
 
             setDocumentText(extractedText);
             setFileName(file.name);
+            setSourceFile(file);
             setError("");
         } catch (err) {
             console.error("File processing error:", err);
@@ -184,11 +193,13 @@ function Scanner() {
         setDocumentText(event.target.value);
         setError("");
         setFileName("");
+        setSourceFile(null);
     };
 
     const handleClear = () => {
         setDocumentText("");
         setFileName("");
+        setSourceFile(null);
         setError("");
         setIsProcessing(false);
 
@@ -209,6 +220,7 @@ function Scanner() {
             state: {
                 documentText,
                 fileName: fileName || "Pasted Document.txt",
+                sourceFile,
             },
         });
     };

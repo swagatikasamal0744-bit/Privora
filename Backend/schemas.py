@@ -1,5 +1,5 @@
-from datetime import datetime
-from typing import Optional, List
+﻿from datetime import datetime
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, field_validator
 import base64
 import re
@@ -90,13 +90,41 @@ class DetectRequest(BaseModel):
 
 
 class DetectedItem(BaseModel):
+    id: Optional[str] = None
     type: str
     value: str
     start: int
     end: int
+    confidence: Optional[str] = "high"
 
 
 class DetectResponse(BaseModel):
-    emails: List[DetectedItem]
-    phones: List[DetectedItem]
-    counts: dict
+    # Generic list (new)
+    items: List[DetectedItem] = Field(default_factory=list)
+    # Backward-compatible fields
+    emails: List[DetectedItem] = Field(default_factory=list)
+    phones: List[DetectedItem] = Field(default_factory=list)
+    counts: Dict[str, int] = Field(default_factory=dict)
+
+
+class ExtractResponse(BaseModel):
+    filename: str
+    content_type: str
+    text: str
+    char_count: int
+    truncated: bool = False
+
+
+class RedactRequest(BaseModel):
+    text: Optional[str] = Field(default=None, max_length=200_000)
+    items: List[DetectedItem] = Field(default_factory=list)
+    filename: Optional[str] = "document.txt"
+    # format: "txt" (always supported). pdf/docx returned as txt content if libs missing.
+    output_format: Optional[str] = "txt"
+
+
+class RedactResponse(BaseModel):
+    filename: str
+    content_type: str
+    redacted_text: str
+    redaction_count: int

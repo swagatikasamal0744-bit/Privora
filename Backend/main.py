@@ -1,11 +1,11 @@
-from fastapi import FastAPI
+﻿from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from routes import documents
 
 app = FastAPI(
-    title="PrivacyShield",
+    title="PRIVORA",
     version="1.0.0",
     description="SQLAlchemy-free encrypted document storage backend.",
 )
@@ -20,7 +20,7 @@ app.add_middleware(
 
 @app.get("/api/health", tags=["health"])
 def health():
-    return {"status": "ok", "app": "PrivacyShield", "version": "1.0.0"}
+    return {"status": "ok", "app": "PRIVORA", "version": "1.0.0"}
 
 app.include_router(documents.router)
 
