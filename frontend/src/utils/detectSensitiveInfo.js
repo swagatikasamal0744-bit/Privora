@@ -117,29 +117,33 @@ function addMatches(text, regex, type, results, validator) {
     }
 }
 
-function addContextMatches(
-    text,
-    regex,
-    type,
-    results,
-    confidence = "high"
-) {
+function addContextMatches(text, regex, type, results, confidence = "high") {
     regex.lastIndex = 0;
 
     for (const match of text.matchAll(regex)) {
-        const value = match[1]?.trim();
+        const rawValue = match[1];
+
+        if (!rawValue) continue;
+
+        const value = rawValue.trim();
+
         if (!value) continue;
 
-        const relativeStart = match[0].lastIndexOf(match[1]);
-        if (relativeStart < 0) continue;
+        const leadingWhitespace =
+            rawValue.length - rawValue.trimStart().length;
 
-        const start = match.index + relativeStart;
+        const start =
+            match.index +
+            match[0].indexOf(rawValue) +
+            leadingWhitespace;
+
+        const end = start + value.length;
 
         results.push({
             type,
             value,
             start,
-            end: start + value.length,
+            end,
             confidence,
         });
     }

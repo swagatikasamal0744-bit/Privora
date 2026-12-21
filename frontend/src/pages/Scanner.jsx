@@ -17,8 +17,21 @@ import {
     ScanLine,
     Fingerprint,
     Zap,
+    File,
+    FileSpreadsheet,
+    LoaderCircle,
 } from "lucide-react";
 import { motion } from "framer-motion";
+
+import * as pdfjsLib from "pdfjs-dist";
+import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import mammoth from "mammoth/mammoth.browser";
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+
+const MAX_FILE_SIZE = 20 * 1024 * 1024;
+
+const SUPPORTED_EXTENSIONS = [".txt", ".pdf", ".docx", ".csv"];
 
 function Scanner() {
     const navigate = useNavigate();
@@ -28,33 +41,132 @@ function Scanner() {
     const [fileName, setFileName] = useState("");
     const [error, setError] = useState("");
     const [isDragging, setIsDragging] = useState(false);
+    const [isProcessing, setIsProcessing] = useState(false);
 
     const characterCount = documentText.length;
     const wordCount = documentText.trim()
         ? documentText.trim().split(/\s+/).length
         : 0;
 
-    const processFile = (file) => {
+    // Extract text from PDF.
+    const extractPdfText = async (arrayBuffer) => {
+        const pdf = await pdfjsLib.getDocument({
+            data: new Uint8Array(arrayBuffer),
+        }).promise;
+
+        const pages = [];
+
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+            const page = await pdf.getPage(pageNumber);
+            const content = await page.getTextContent();
+
+            const pageText = content.items
+                .map((item) => item.str || "")
+                .join(" ");
+
+            pages.push(pageText);
+        }
+
+        return pages.join("\n\n");
+    };
+
+    // Extract text from Word DOCX.
+    const extractWordText = async (arrayBuffer) => {
+        const result = await mammoth.extractRawText({
+            arrayBuffer,
+        });
+
+        return result.value || "";
+    };
+
+    // Read TXT and CSV files.
+    const extractPlainText = (file) => {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+
+            reader.onload = () => {
+                resolve(String(reader.result ?? ""));
+            };
+
+            reader.onerror = () => {
+                reject(new Error("Unable to read this file."));
+            };
+
+            reader.readAsText(file);
+        });
+    };
+
+    // Main file processing function.
+    const processFile = async (file) => {
         if (!file) return;
 
-        if (!file.name.toLowerCase().endsWith(".txt")) {
-            setError("Please upload a valid .txt file.");
+        setError("");
+
+        const extension = file.name
+            .substring(file.name.lastIndexOf("."))
+            .toLowerCase();
+
+        if (!SUPPORTED_EXTENSIONS.includes(extension)) {
+            setError(
+                "Unsupported file format. Please upload a PDF, DOCX, TXT or CSV file."
+            );
             return;
         }
 
-        const reader = new FileReader();
+        if (file.size > MAX_FILE_SIZE) {
+            setError("File size exceeds 20 MB. Please upload a smaller document.");
+            return;
+        }
 
-        reader.onload = () => {
-            setDocumentText(String(reader.result ?? ""));
+        if (file.size === 0) {
+            setError("This file is empty. Please choose another document.");
+            return;
+        }
+
+        setIsProcessing(true);
+
+        try {
+            let extractedText = "";
+
+            if (extension === ".txt" || extension === ".csv") {
+                extractedText = await extractPlainText(file);
+            }
+
+            if (extension === ".pdf") {
+                const arrayBuffer = await file.arrayBuffer();
+                extractedText = await extractPdfText(arrayBuffer);
+            }
+
+            if (extension === ".docx") {
+                const arrayBuffer = await file.arrayBuffer();
+                extractedText = await extractWordText(arrayBuffer);
+            }
+
+            if (!extractedText.trim()) {
+                if (extension === ".pdf") {
+                    throw new Error(
+                        "No readable text was found in this PDF. It may be a scanned document or image-based PDF. OCR support is not available yet."
+                    );
+                }
+
+                throw new Error(
+                    "No readable text was found in this document."
+                );
+            }
+
+            setDocumentText(extractedText);
             setFileName(file.name);
             setError("");
-        };
+        } catch (err) {
+            console.error("File processing error:", err);
 
-        reader.onerror = () => {
-            setError("Unable to read this file. Please try again.");
-        };
-
-        reader.readAsText(file);
+            setError(
+                err.message ||
+                "Unable to process this document. Please try another file."
+            );
+        } finally {
+            setIsProcessing(false);
+        }
     };
 
     const handleFileUpload = (event) => {
@@ -78,6 +190,11 @@ function Scanner() {
         setDocumentText("");
         setFileName("");
         setError("");
+        setIsProcessing(false);
+
+        if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+        }
     };
 
     const handleScan = () => {
@@ -91,7 +208,7 @@ function Scanner() {
         navigate("/results", {
             state: {
                 documentText,
-                fileName,
+                fileName: fileName || "Pasted Document.txt",
             },
         });
     };
@@ -107,10 +224,17 @@ function Scanner() {
         { left: "58%", top: "66%", delay: "0.4s" },
     ];
 
+    const supportedFormats = [
+        { label: "PDF", icon: FileText },
+        { label: "DOCX", icon: File },
+        { label: "TXT", icon: FileText },
+        { label: "CSV", icon: FileSpreadsheet },
+    ];
+
     return (
         <div className="relative min-h-screen overflow-hidden bg-[#080808] text-[#F5F5F5]">
 
-            {/* BRIGHT METALLIC GOLD BACKGROUND */}
+            {/* BACKGROUND */}
             <div
                 className="pointer-events-none fixed inset-0 bg-cover bg-center bg-no-repeat"
                 style={{
@@ -120,7 +244,6 @@ function Scanner() {
                 }}
             />
 
-            {/* DARKEN CENTRE, PRESERVE GOLDEN CORNERS */}
             <div
                 className="pointer-events-none fixed inset-0"
                 style={{
@@ -144,14 +267,12 @@ function Scanner() {
 
             {/* GOLDEN ATMOSPHERE */}
             <div className="pointer-events-none fixed inset-0 overflow-hidden">
-
                 <div className="absolute -left-40 top-0 h-[450px] w-[450px] rounded-full bg-[#FFB000]/20 blur-[140px]" />
 
                 <div className="absolute -right-40 top-[25%] h-[500px] w-[500px] rounded-full bg-[#FF8C00]/20 blur-[150px]" />
 
                 <div className="absolute bottom-0 left-[25%] h-80 w-80 rounded-full bg-[#FFD76A]/10 blur-[130px]" />
 
-                {/* GOLDEN PARTICLES */}
                 {particles.map((particle, index) => (
                     <motion.div
                         key={index}
@@ -173,7 +294,6 @@ function Scanner() {
                     />
                 ))}
 
-                {/* GOLDEN LIGHT STREAKS */}
                 <motion.div
                     className="absolute -left-1/2 top-[28%] h-px w-[200%] bg-gradient-to-r from-transparent via-[#FFD76A]/60 to-transparent"
                     animate={{ x: ["-10%", "10%", "-10%"] }}
@@ -227,9 +347,9 @@ function Scanner() {
                             </h1>
 
                             <p className="mt-4 max-w-2xl text-sm leading-7 text-neutral-300/90">
-                                Bring your document into Privora. Identify sensitive
-                                information, review every detection and decide exactly
-                                what deserves protection.
+                                Bring your document into Privora. Upload PDF, Word,
+                                TXT or CSV files, identify sensitive information,
+                                review detections and decide exactly what deserves protection.
                             </p>
                         </div>
 
@@ -262,18 +382,18 @@ function Scanner() {
                     {[
                         {
                             icon: FileUp,
-                            title: "Flexible Input",
-                            description: "Paste text or upload a TXT document.",
+                            title: "Multiple Formats",
+                            description: "Upload PDF, DOCX, TXT and CSV documents.",
                         },
                         {
                             icon: ScanLine,
                             title: "Smart Detection",
-                            description: "Identify email addresses and phone numbers.",
+                            description: "Identify personal, financial, identity and security information.",
                         },
                         {
                             icon: ShieldCheck,
                             title: "You Stay in Control",
-                            description: "Review detections before choosing redactions.",
+                            description: "Review detections or use automatic redaction.",
                         },
                     ].map((item) => (
                         <motion.div
@@ -369,35 +489,66 @@ function Scanner() {
                                 }}
                                 className="relative z-10 mx-auto flex h-20 w-20 items-center justify-center rounded-3xl border border-[#FFC533]/45 bg-gradient-to-br from-[#FFC533]/25 via-[#FFB000]/15 to-[#FF7A00]/15 shadow-[0_0_35px_rgba(255,176,0,.2)]"
                             >
-                                <Upload className="h-8 w-8 text-[#FFD76A] drop-shadow-[0_0_10px_rgba(255,176,0,.7)]" />
+                                {isProcessing ? (
+                                    <LoaderCircle className="h-8 w-8 animate-spin text-[#FFD76A]" />
+                                ) : (
+                                    <Upload className="h-8 w-8 text-[#FFD76A] drop-shadow-[0_0_10px_rgba(255,176,0,.7)]" />
+                                )}
                             </motion.div>
 
                             <h3 className="relative z-10 mt-6 text-base font-semibold text-white">
-                                {isDragging ? "Drop your document here" : "Upload your document"}
+                                {isProcessing
+                                    ? "Processing your document..."
+                                    : isDragging
+                                        ? "Drop your document here"
+                                        : "Upload your document"}
                             </h3>
 
                             <p className="relative z-10 mt-2 text-xs text-neutral-400">
-                                Drag and drop your TXT file here, or browse your device.
+                                {isProcessing
+                                    ? "Extracting text. Please wait."
+                                    : "Drag and drop your document here, or browse your device."}
                             </p>
 
                             <button
                                 type="button"
+                                disabled={isProcessing}
                                 onClick={() => fileInputRef.current?.click()}
-                                className="relative z-10 mt-6 inline-flex items-center gap-2 rounded-xl border border-[#FFC533]/55 bg-gradient-to-r from-[#FFC533]/20 to-[#FF8C00]/15 px-6 py-3 text-xs font-semibold text-[#FFF0B3] shadow-[0_0_20px_rgba(255,176,0,.1)] transition hover:-translate-y-0.5 hover:border-[#FFC533] hover:shadow-[0_0_25px_rgba(255,176,0,.2)]"
+                                className="relative z-10 mt-6 inline-flex items-center gap-2 rounded-xl border border-[#FFC533]/55 bg-gradient-to-r from-[#FFC533]/20 to-[#FF8C00]/15 px-6 py-3 text-xs font-semibold text-[#FFF0B3] shadow-[0_0_20px_rgba(255,176,0,.1)] transition hover:-translate-y-0.5 hover:border-[#FFC533] hover:shadow-[0_0_25px_rgba(255,176,0,.2)] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 <Upload className="h-4 w-4" />
                                 Browse Files
                             </button>
 
-                            <p className="relative z-10 mt-4 text-[10px] tracking-[0.18em] text-neutral-500">
-                                SUPPORTED FORMAT: .TXT
+                            {/* SUPPORTED FORMATS */}
+                            <div className="relative z-10 mt-6 flex flex-wrap justify-center gap-2">
+                                {supportedFormats.map((format) => {
+                                    const Icon = format.icon;
+
+                                    return (
+                                        <div
+                                            key={format.label}
+                                            className="flex items-center gap-1.5 rounded-lg border border-[#D4AF37]/25 bg-black/50 px-3 py-2"
+                                        >
+                                            <Icon size={13} className="text-[#FFD76A]" />
+                                            <span className="text-[10px] font-semibold tracking-wider text-[#FFF0B3]">
+                                                {format.label}
+                                            </span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            <p className="relative z-10 mt-3 text-[10px] text-neutral-500">
+                                Maximum file size: 20 MB
                             </p>
 
                             <input
                                 ref={fileInputRef}
                                 type="file"
-                                accept=".txt,text/plain"
+                                accept=".txt,.pdf,.docx,.csv,text/plain,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                                 onChange={handleFileUpload}
+                                disabled={isProcessing}
                                 className="hidden"
                             />
                         </div>
@@ -417,7 +568,7 @@ function Scanner() {
                                             {fileName}
                                         </p>
                                         <p className="mt-1 text-[10px] text-neutral-400">
-                                            File loaded successfully
+                                            Text extracted and ready to scan
                                         </p>
                                     </div>
                                 </div>
@@ -451,7 +602,7 @@ function Scanner() {
 
                                 <div className="flex items-center gap-2">
                                     <span className="rounded-md border border-[#D4AF37]/25 bg-black/50 px-2 py-1 text-[9px] tracking-wider text-[#EAC65F]">
-                                        PLAIN TEXT
+                                        EXTRACTED TEXT
                                     </span>
 
                                     <button
@@ -470,7 +621,7 @@ function Scanner() {
                                 id="document-input"
                                 value={documentText}
                                 onChange={handleTextChange}
-                                placeholder={"Paste your document here...\n\nExample:\nName: Rahul Sharma\nEmail: rahul@gmail.com\nPhone: 9876543210\n\nAdd your document content to get started."}
+                                placeholder={"Paste your document here...\n\nExample:\nName: Rahul Sharma\nEmail: rahul@gmail.com\nPhone: 9876543210\n\nOr upload a PDF, Word, TXT or CSV file above."}
                                 className="min-h-[300px] w-full resize-y bg-transparent p-5 text-sm leading-8 text-neutral-200 outline-none placeholder:text-neutral-600 sm:p-6"
                             />
 
@@ -500,9 +651,9 @@ function Scanner() {
                                 initial={{ opacity: 0, y: -5 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 role="alert"
-                                className="mt-5 flex items-center gap-3 rounded-xl border border-red-500/25 bg-red-500/[0.08] px-4 py-3 text-xs text-red-400"
+                                className="mt-5 flex items-start gap-3 rounded-xl border border-red-500/25 bg-red-500/[0.08] px-4 py-3 text-xs leading-6 text-red-400"
                             >
-                                <AlertCircle className="h-4 w-4 shrink-0" />
+                                <AlertCircle className="mt-1 h-4 w-4 shrink-0" />
                                 {error}
                             </motion.div>
                         )}
@@ -511,10 +662,11 @@ function Scanner() {
                         <div className="mt-8">
                             <motion.button
                                 type="button"
+                                disabled={isProcessing}
                                 whileHover={{ scale: 1.01, y: -2 }}
                                 whileTap={{ scale: 0.98 }}
                                 onClick={handleScan}
-                                className="group relative flex w-full items-center justify-center gap-3 overflow-hidden rounded-xl bg-gradient-to-r from-[#FFF0B3] via-[#FFC533] to-[#FFB000] px-6 py-4 text-sm font-bold text-[#170E03] shadow-[0_0_30px_rgba(255,176,0,.22)] transition hover:shadow-[0_0_45px_rgba(255,176,0,.35)]"
+                                className="group relative flex w-full items-center justify-center gap-3 overflow-hidden rounded-xl bg-gradient-to-r from-[#FFF0B3] via-[#FFC533] to-[#FFB000] px-6 py-4 text-sm font-bold text-[#170E03] shadow-[0_0_30px_rgba(255,176,0,.22)] transition hover:shadow-[0_0_45px_rgba(255,176,0,.35)] disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
 
@@ -546,8 +698,11 @@ function Scanner() {
                         <span className="font-semibold text-[#F0CF75]">
                             Your document, your decision.
                         </span>{" "}
-                        Privora currently checks for email addresses and phone numbers.
-                        Review the results before choosing which information to redact.
+                        Privora extracts text from supported documents and scans for
+                        potentially sensitive information, including personal details,
+                        contact information, financial records, identity numbers and
+                        security credentials. Review every finding before choosing
+                        what to redact.
                     </p>
                 </motion.div>
 

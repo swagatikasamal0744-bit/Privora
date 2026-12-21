@@ -2,7 +2,6 @@
 import { useState } from "react";
 import {
     UserRound,
-    Palette,
     ShieldCheck,
     Bell,
     Settings2,
@@ -10,8 +9,6 @@ import {
     LockKeyhole,
     Eye,
     EyeOff,
-    Moon,
-    Sun,
     Check,
     Sparkles,
     Fingerprint,
@@ -22,9 +19,6 @@ import { motion } from "framer-motion";
 const initialSettings = {
     name: "Privora User",
     email: "user@example.com",
-    theme: "dark",
-    accent: "gold",
-    animations: true,
     emailNotifications: true,
     scanNotifications: true,
     securityAlerts: true,
@@ -38,28 +32,65 @@ const sections = [
     { id: "notifications", label: "Notifications", icon: Bell },
 ];
 
+function loadSettings() {
+    try {
+        const stored = localStorage.getItem("privora-settings");
+
+        if (!stored) return initialSettings;
+
+        const parsed = JSON.parse(stored);
+        const settings = { ...initialSettings, ...parsed };
+
+        // Ensure that only one redaction mode is active.
+        if (settings.autoRedact) {
+            settings.confirmRedaction = false;
+        } else {
+            settings.confirmRedaction = true;
+        }
+
+        return settings;
+    } catch {
+        return initialSettings;
+    }
+}
+
 function Settings() {
     const [activeSection, setActiveSection] = useState("profile");
-    const [settings, setSettings] = useState(() => {
-        try {
-            const saved = localStorage.getItem("privora-settings");
-            return saved ? { ...initialSettings, ...JSON.parse(saved) } : initialSettings;
-        } catch {
-            return initialSettings;
-        }
-    });
+    const [settings, setSettings] = useState(loadSettings);
     const [saved, setSaved] = useState(false);
     const [showEmail, setShowEmail] = useState(false);
 
     const updateSetting = (key, value) => {
-        setSettings((prev) => ({ ...prev, [key]: value }));
+        setSettings((prev) => ({
+            ...prev,
+            [key]: value,
+        }));
+
+        setSaved(false);
+    };
+
+    const selectRedactionMode = (mode) => {
+        setSettings((prev) => ({
+            ...prev,
+            autoRedact: mode === "automatic",
+            confirmRedaction: mode === "confirm",
+        }));
+
         setSaved(false);
     };
 
     const handleSave = () => {
-        localStorage.setItem("privora-settings", JSON.stringify(settings));
-        setSaved(true);
-        setTimeout(() => setSaved(false), 2500);
+        try {
+            localStorage.setItem(
+                "privora-settings",
+                JSON.stringify(settings)
+            );
+
+            setSaved(true);
+            setTimeout(() => setSaved(false), 2500);
+        } catch {
+            alert("Unable to save settings in this browser.");
+        }
     };
 
     const Toggle = ({ value, onChange }) => (
@@ -85,6 +116,7 @@ function Settings() {
                     {description}
                 </p>
             </div>
+
             <Toggle value={value} onChange={onChange} />
         </div>
     );
@@ -94,6 +126,7 @@ function Settings() {
             <div className="rounded-xl border border-[#D6A93D]/30 bg-[#D6A93D]/10 p-3">
                 <Icon size={21} className="text-[#E5BC62]" />
             </div>
+
             <div>
                 <h2 className="text-xl font-semibold text-white">{title}</h2>
                 <p className="mt-1 text-sm text-white/45">{description}</p>
@@ -103,8 +136,7 @@ function Settings() {
 
     return (
         <div className="relative min-h-screen overflow-hidden bg-[#080808] text-white">
-
-            {/* Bright golden mandala background */}
+            {/* Background */}
             <div
                 className="pointer-events-none fixed inset-0 bg-cover bg-center bg-no-repeat"
                 style={{
@@ -114,23 +146,22 @@ function Settings() {
                 }}
             />
 
-            {/* Reduced overlay - golden details remain visible */}
             <div
                 className="pointer-events-none fixed inset-0"
                 style={{
                     background: `
-            radial-gradient(
-              ellipse at center,
-              rgba(5, 5, 5, 0.38) 0%,
-              rgba(5, 5, 5, 0.22) 45%,
-              rgba(5, 5, 5, 0.08) 100%
-            ),
-            linear-gradient(
-              180deg,
-              rgba(5, 5, 5, 0.08) 0%,
-              rgba(5, 5, 5, 0.18) 100%
-            )
-          `,
+                        radial-gradient(
+                            ellipse at center,
+                            rgba(5, 5, 5, 0.38) 0%,
+                            rgba(5, 5, 5, 0.22) 45%,
+                            rgba(5, 5, 5, 0.08) 100%
+                        ),
+                        linear-gradient(
+                            180deg,
+                            rgba(5, 5, 5, 0.08) 0%,
+                            rgba(5, 5, 5, 0.18) 100%
+                        )
+                    `,
                 }}
             />
 
@@ -182,14 +213,15 @@ function Settings() {
                                         key={section.id}
                                         onClick={() => setActiveSection(section.id)}
                                         className={`flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-sm transition-all duration-300 ${active
-                                            ? "border border-[#D6A93D]/35 bg-[#D6A93D]/15 text-[#F0C96C]"
-                                            : "text-white/65 hover:bg-white/[0.08] hover:text-white"
+                                                ? "border border-[#D6A93D]/35 bg-[#D6A93D]/15 text-[#F0C96C]"
+                                                : "text-white/65 hover:bg-white/[0.08] hover:text-white"
                                             }`}
                                     >
                                         <span className="flex items-center gap-3">
                                             <Icon size={18} />
                                             {section.label}
                                         </span>
+
                                         {active && <ChevronRight size={16} />}
                                     </button>
                                 );
@@ -198,7 +230,9 @@ function Settings() {
 
                         <div className="mt-6 rounded-xl border border-[#D6A93D]/20 bg-gradient-to-br from-[#D6A93D]/15 to-transparent p-4">
                             <Fingerprint size={22} className="mb-3 text-[#E5BC62]" />
-                            <p className="text-sm font-medium text-white">Privacy first.</p>
+                            <p className="text-sm font-medium text-white">
+                                Privacy first.
+                            </p>
                             <p className="mt-1 text-xs leading-5 text-white/50">
                                 Your data deserves complete control.
                             </p>
@@ -227,6 +261,7 @@ function Settings() {
                                     <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#D6A93D]/40 bg-gradient-to-br from-[#E7C46B]/20 to-[#8A641E]/10">
                                         <UserRound size={30} className="text-[#E5BC62]" />
                                     </div>
+
                                     <div>
                                         <h3 className="font-semibold text-white">
                                             {settings.name}
@@ -245,9 +280,12 @@ function Settings() {
                                         <label className="mb-2 block text-xs font-medium text-white/70">
                                             Display Name
                                         </label>
+
                                         <input
                                             value={settings.name}
-                                            onChange={(e) => updateSetting("name", e.target.value)}
+                                            onChange={(e) =>
+                                                updateSetting("name", e.target.value)
+                                            }
                                             className="w-full rounded-xl border border-white/15 bg-black/40 px-4 py-3 text-sm text-white outline-none transition focus:border-[#D6A93D]/70"
                                             placeholder="Enter your name"
                                         />
@@ -257,6 +295,7 @@ function Settings() {
                                         <label className="mb-2 block text-xs font-medium text-white/70">
                                             Email Address
                                         </label>
+
                                         <div className="relative">
                                             <input
                                                 type={showEmail ? "text" : "password"}
@@ -266,12 +305,18 @@ function Settings() {
                                                 }
                                                 className="w-full rounded-xl border border-white/15 bg-black/40 px-4 py-3 pr-12 text-sm text-white outline-none transition focus:border-[#D6A93D]/70"
                                             />
+
                                             <button
                                                 type="button"
                                                 onClick={() => setShowEmail(!showEmail)}
+                                                aria-label={showEmail ? "Hide email" : "Show email"}
                                                 className="absolute right-4 top-1/2 -translate-y-1/2 text-white/50 hover:text-[#E5BC62]"
                                             >
-                                                {showEmail ? <EyeOff size={17} /> : <Eye size={17} />}
+                                                {showEmail ? (
+                                                    <EyeOff size={17} />
+                                                ) : (
+                                                    <Eye size={17} />
+                                                )}
                                             </button>
                                         </div>
                                     </div>
@@ -279,16 +324,13 @@ function Settings() {
                             </>
                         )}
 
-
-
-
                         {/* PRIVACY & SECURITY */}
                         {activeSection === "privacy" && (
                             <>
                                 <SectionHeading
                                     icon={ShieldCheck}
                                     title="Privacy & Security"
-                                    description="Control how your documents and sensitive information are handled."
+                                    description="Choose how Privora handles detected sensitive information."
                                 />
 
                                 <div className="mb-6 flex items-start gap-4 rounded-xl border border-[#D6A93D]/25 bg-[#D6A93D]/10 p-4">
@@ -296,42 +338,89 @@ function Settings() {
                                         size={22}
                                         className="shrink-0 text-[#E5BC62]"
                                     />
+
                                     <div>
                                         <h3 className="text-sm font-medium text-[#E5BC62]">
                                             Your privacy matters
                                         </h3>
                                         <p className="mt-1 text-xs leading-5 text-white/60">
-                                            These are interface preferences. Actual encryption and
-                                            secure storage depend on backend integration.
+                                            Choose one redaction workflow. Automatic mode
+                                            protects every detected item, while confirmation
+                                            mode lets you review findings first.
                                         </p>
                                     </div>
                                 </div>
 
-                                <SettingRow
-                                    title="Automatic Redaction"
-                                    description="Enable automatic selection of detected sensitive information."
-                                    value={settings.autoRedact}
-                                    onChange={(value) => updateSetting("autoRedact", value)}
-                                />
+                                <div className="mb-5 rounded-xl border border-white/10 bg-white/[0.04] p-4">
+                                    <div className="flex items-center justify-between gap-4">
+                                        <div>
+                                            <h3 className="text-sm font-semibold text-white">
+                                                Automatic Redaction
+                                            </h3>
+                                            <p className="mt-1 text-xs leading-5 text-white/45">
+                                                Automatically redact all detected sensitive
+                                                information without showing a selection list.
+                                            </p>
+                                        </div>
 
-                                <SettingRow
-                                    title="Confirm Before Redaction"
-                                    description="Ask for confirmation before applying redactions."
-                                    value={settings.confirmRedaction}
-                                    onChange={(value) =>
-                                        updateSetting("confirmRedaction", value)
-                                    }
-                                />
+                                        <Toggle
+                                            value={settings.autoRedact}
+                                            onChange={() =>
+                                                selectRedactionMode("automatic")
+                                            }
+                                        />
+                                    </div>
+
+                                    {settings.autoRedact && (
+                                        <div className="mt-4 flex items-center gap-2 rounded-lg border border-green-400/20 bg-green-400/10 p-3 text-xs text-green-300">
+                                            <Check size={15} />
+                                            Automatic redaction is selected.
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
+                                    <div className="flex items-center justify-between gap-4">
+                                        <div>
+                                            <h3 className="text-sm font-semibold text-white">
+                                                Confirm Before Redaction
+                                            </h3>
+                                            <p className="mt-1 text-xs leading-5 text-white/45">
+                                                Review detected information and choose what
+                                                to redact before applying changes.
+                                            </p>
+                                        </div>
+
+                                        <Toggle
+                                            value={settings.confirmRedaction}
+                                            onChange={() =>
+                                                selectRedactionMode("confirm")
+                                            }
+                                        />
+                                    </div>
+
+                                    {settings.confirmRedaction && (
+                                        <div className="mt-4 flex items-center gap-2 rounded-lg border border-green-400/20 bg-green-400/10 p-3 text-xs text-green-300">
+                                            <Check size={15} />
+                                            Confirmation mode is selected.
+                                        </div>
+                                    )}
+                                </div>
 
                                 <div className="mt-7 rounded-xl border border-white/10 bg-white/[0.04] p-5">
                                     <div className="flex items-center gap-3">
-                                        <Fingerprint className="text-[#D6A93D]" size={22} />
+                                        <Fingerprint
+                                            className="text-[#D6A93D]"
+                                            size={22}
+                                        />
+
                                         <div>
                                             <h3 className="text-sm font-medium">
                                                 Security information
                                             </h3>
                                             <p className="mt-1 text-xs text-white/50">
-                                                Encryption integration is not connected yet.
+                                                Actual encryption and secure storage depend
+                                                on backend integration.
                                             </p>
                                         </div>
                                     </div>

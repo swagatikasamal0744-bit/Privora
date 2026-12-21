@@ -1,6 +1,6 @@
 
 import { useMemo, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
     Folder,
     FileText,
@@ -18,6 +18,12 @@ import {
     X,
     ArrowRight,
     Shield,
+    ScanSearch,
+    Fingerprint,
+    UserCheck,
+    AlertTriangle,
+    CheckCircle2,
+    Info,
 } from "lucide-react";
 
 const FILTERS = ["All Files", "PDF", "Documents", "Images", "Spreadsheets"];
@@ -46,6 +52,7 @@ export default function Vault() {
     const [filter, setFilter] = useState("All Files");
     const [filterOpen, setFilterOpen] = useState(false);
     const [selectedDocument, setSelectedDocument] = useState(null);
+    const [securityOpen, setSecurityOpen] = useState(false);
     const fileInputRef = useRef(null);
 
     const filteredDocuments = useMemo(() => {
@@ -111,7 +118,7 @@ export default function Vault() {
     return (
         <div className="relative min-h-screen overflow-hidden bg-[#07090D] text-[#F5F5F5]">
 
-            {/* BRIGHT FULL-PAGE BACKGROUND */}
+            {/* BACKGROUND */}
             <div
                 className="pointer-events-none fixed inset-0 bg-cover bg-center bg-no-repeat"
                 style={{
@@ -121,7 +128,6 @@ export default function Vault() {
                 }}
             />
 
-            {/* REDUCED DARK OVERLAY */}
             <div
                 className="pointer-events-none fixed inset-0"
                 style={{
@@ -141,7 +147,6 @@ export default function Vault() {
                 }}
             />
 
-            {/* GOLD AMBIENT GLOW */}
             <div className="pointer-events-none fixed -left-40 top-[420px] h-80 w-80 rounded-full bg-[#D99A24]/15 blur-[130px]" />
             <div className="pointer-events-none fixed -right-40 top-40 h-96 w-96 rounded-full bg-[#D99A24]/15 blur-[150px]" />
 
@@ -252,7 +257,6 @@ export default function Vault() {
                         </div>
 
                         <div className="flex flex-col gap-3 sm:flex-row">
-                            {/* SEARCH */}
                             <div className="flex items-center gap-3 rounded-xl border border-[#6F532B]/70 bg-black/65 px-4 py-3 transition focus-within:border-[#E8B54B] sm:min-w-[260px]">
                                 <Search size={18} className="shrink-0 text-[#D9B15F]" />
                                 <input
@@ -268,7 +272,6 @@ export default function Vault() {
                                 )}
                             </div>
 
-                            {/* FILTER */}
                             <div className="relative">
                                 <button
                                     onClick={() => setFilterOpen(!filterOpen)}
@@ -299,7 +302,6 @@ export default function Vault() {
                                 )}
                             </div>
 
-                            {/* UPLOAD */}
                             <button
                                 onClick={() => fileInputRef.current?.click()}
                                 className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FFE08A] to-[#F5A623] px-4 py-3 text-sm font-semibold text-[#17100A] transition hover:-translate-y-0.5 hover:shadow-[0_0_25px_rgba(255,181,45,0.3)]"
@@ -415,6 +417,7 @@ export default function Vault() {
                 {/* SECURITY BANNER */}
                 <section className="relative mt-5 overflow-hidden rounded-2xl border border-[#A7772D]/60 bg-gradient-to-r from-[#21170A]/95 via-[#17130D]/95 to-[#0B0D10]/95 p-5 shadow-[0_10px_40px_rgba(0,0,0,0.4)] sm:p-6">
                     <div className="pointer-events-none absolute -right-10 -top-20 h-48 w-48 rounded-full bg-[#E5A72D]/15 blur-3xl" />
+
                     <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-center gap-4">
                             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#D9A441]/50 bg-[#D9A441]/10 text-[#FFC64D]">
@@ -425,77 +428,256 @@ export default function Vault() {
                                     Your Privacy Comes First
                                 </h3>
                                 <p className="mt-1 max-w-xl text-xs leading-5 text-gray-300 sm:text-sm">
-                                    Your documents deserve careful protection. Secure storage
-                                    and encryption integration will be connected here.
+                                    Learn how Privora approaches sensitive information,
+                                    redaction and document privacy.
                                 </p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2 self-start rounded-xl border border-[#A7772D]/60 px-4 py-2.5 text-sm text-[#F5C96A] sm:self-center">
+
+                        <button
+                            onClick={() => setSecurityOpen(true)}
+                            className="inline-flex items-center justify-center gap-2 self-start rounded-xl border border-[#D9A441]/60 bg-[#D9A441]/10 px-4 py-3 text-sm font-semibold text-[#FFD77D] transition hover:border-[#FFC533] hover:bg-[#D9A441]/20 hover:shadow-[0_0_20px_rgba(255,181,45,0.12)] sm:self-center"
+                        >
                             Security information
                             <ArrowRight size={16} />
-                        </div>
+                        </button>
                     </div>
                 </section>
             </div>
 
             {/* DOCUMENT DETAILS MODAL */}
-            {selectedDocument && (
-                <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-                    onClick={() => setSelectedDocument(null)}
-                >
-                    <div
-                        className="w-full max-w-md rounded-2xl border border-[#A7772D]/60 bg-[#15120D] p-6 shadow-2xl"
-                        onClick={(event) => event.stopPropagation()}
+            <AnimatePresence>
+                {selectedDocument && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+                        onClick={() => setSelectedDocument(null)}
                     >
-                        <div className="flex items-center justify-between">
-                            <h3 className="text-lg font-semibold text-white">
-                                Document Details
-                            </h3>
-                            <button
-                                onClick={() => setSelectedDocument(null)}
-                                className="rounded-lg p-2 text-gray-400 hover:bg-white/5 hover:text-white"
-                            >
-                                <X size={19} />
-                            </button>
-                        </div>
-
-                        <div className="mt-6 flex items-center gap-3">
-                            <File size={30} className="text-[#FFC64D]" />
-                            <div className="min-w-0">
-                                <p className="break-all text-sm font-medium text-white">
-                                    {selectedDocument.name}
-                                </p>
-                                <p className="mt-1 text-xs text-gray-400">
-                                    {selectedDocument.type}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="mt-5 rounded-xl border border-[#6F532B]/50 bg-black/30 p-4 text-sm">
-                            <div className="flex justify-between gap-3 py-2">
-                                <span className="text-gray-400">File size</span>
-                                <span className="text-white">{selectedDocument.size}</span>
-                            </div>
-                            <div className="flex justify-between gap-3 py-2">
-                                <span className="text-gray-400">Added</span>
-                                <span className="text-white">{selectedDocument.modified}</span>
-                            </div>
-                            <div className="flex justify-between gap-3 py-2">
-                                <span className="text-gray-400">Storage status</span>
-                                <span className="text-[#FFC64D]">Local preview only</span>
-                            </div>
-                        </div>
-
-                        <button
-                            onClick={() => handleDelete(selectedDocument.id)}
-                            className="mt-6 w-full rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-400 transition hover:bg-red-500/20"
+                        <motion.div
+                            initial={{ opacity: 0, y: 25, scale: 0.97 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 15, scale: 0.97 }}
+                            onClick={(event) => event.stopPropagation()}
+                            className="w-full max-w-md rounded-2xl border border-[#A7772D]/60 bg-[#15120D] p-6 shadow-2xl"
                         >
-                            Remove from preview
-                        </button>
-                    </div>
-                </div>
-            )}
+                            <div className="flex items-center justify-between">
+                                <h3 className="text-lg font-semibold text-white">
+                                    Document Details
+                                </h3>
+                                <button
+                                    onClick={() => setSelectedDocument(null)}
+                                    className="rounded-lg p-2 text-gray-400 hover:bg-white/5 hover:text-white"
+                                >
+                                    <X size={19} />
+                                </button>
+                            </div>
+
+                            <div className="mt-6 flex items-center gap-3">
+                                <File size={30} className="text-[#FFC64D]" />
+                                <div className="min-w-0">
+                                    <p className="break-all text-sm font-medium text-white">
+                                        {selectedDocument.name}
+                                    </p>
+                                    <p className="mt-1 text-xs text-gray-400">
+                                        {selectedDocument.type}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="mt-5 rounded-xl border border-[#6F532B]/50 bg-black/30 p-4 text-sm">
+                                <div className="flex justify-between gap-3 py-2">
+                                    <span className="text-gray-400">File size</span>
+                                    <span className="text-white">{selectedDocument.size}</span>
+                                </div>
+                                <div className="flex justify-between gap-3 py-2">
+                                    <span className="text-gray-400">Added</span>
+                                    <span className="text-white">{selectedDocument.modified}</span>
+                                </div>
+                                <div className="flex justify-between gap-3 py-2">
+                                    <span className="text-gray-400">Storage status</span>
+                                    <span className="text-[#FFC64D]">Local preview only</span>
+                                </div>
+                            </div>
+
+                            <button
+                                onClick={() => handleDelete(selectedDocument.id)}
+                                className="mt-6 w-full rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-400 transition hover:bg-red-500/20"
+                            >
+                                Remove from preview
+                            </button>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* SECURITY INFORMATION MODAL */}
+            <AnimatePresence>
+                {securityOpen && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setSecurityOpen(false)}
+                        className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/85 p-4 backdrop-blur-md"
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, y: 35, scale: 0.96 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: 20, scale: 0.96 }}
+                            transition={{ duration: 0.25 }}
+                            onClick={(event) => event.stopPropagation()}
+                            className="relative my-auto max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#B9822C]/70 bg-[#100E0A] shadow-[0_25px_100px_rgba(0,0,0,0.8)]"
+                        >
+                            <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-[#D99A24]/15 blur-[90px]" />
+
+                            <div className="relative border-b border-[#74582F]/40 p-6 sm:p-8">
+                                <div className="flex items-start justify-between gap-4">
+                                    <div className="flex items-center gap-4">
+                                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#D9A441]/50 bg-[#D9A441]/10 text-[#FFC64D]">
+                                            <ShieldCheck size={30} />
+                                        </div>
+                                        <div>
+                                            <p className="text-xs font-semibold tracking-[0.2em] text-[#D9A441]">
+                                                PRIVORA SECURITY
+                                            </p>
+                                            <h2 className="mt-1 text-2xl font-semibold text-white sm:text-3xl">
+                                                Your Privacy Matters.
+                                            </h2>
+                                        </div>
+                                    </div>
+
+                                    <button
+                                        onClick={() => setSecurityOpen(false)}
+                                        aria-label="Close security information"
+                                        className="rounded-xl border border-[#74582F]/50 p-2 text-gray-400 transition hover:border-[#D9A441] hover:text-white"
+                                    >
+                                        <X size={20} />
+                                    </button>
+                                </div>
+
+                                <p className="mt-5 text-sm leading-7 text-gray-300">
+                                    Privora is designed to help you identify sensitive
+                                    information in documents and decide what should be
+                                    redacted. Here is what you should know about its
+                                    current privacy features.
+                                </p>
+                            </div>
+
+                            <div className="relative space-y-4 p-6 sm:p-8">
+
+                                {/* DETECTION */}
+                                <div className="rounded-2xl border border-[#74582F]/50 bg-[#19150E] p-5">
+                                    <div className="flex items-center gap-3">
+                                        <ScanSearch className="text-[#FFC64D]" size={23} />
+                                        <h3 className="font-semibold text-white">
+                                            Sensitive Information Detection
+                                        </h3>
+                                    </div>
+                                    <p className="mt-3 text-sm leading-6 text-gray-300">
+                                        Privora can identify potential sensitive information,
+                                        including:
+                                    </p>
+                                    <div className="mt-4 flex flex-wrap gap-2">
+                                        {[
+                                            "Email addresses",
+                                            "Phone numbers",
+                                            "Identity numbers",
+                                            "Financial details",
+                                            "Addresses",
+                                            "Security credentials",
+                                            "Personal information",
+                                        ].map((item) => (
+                                            <span
+                                                key={item}
+                                                className="rounded-full border border-[#A7772D]/40 bg-[#D9A441]/10 px-3 py-1.5 text-xs text-[#F5D58D]"
+                                            >
+                                                {item}
+                                            </span>
+                                        ))}
+                                    </div>
+                                    <p className="mt-3 text-xs leading-5 text-gray-500">
+                                        Detection is automated and may occasionally miss
+                                        information or flag ordinary text. Always review
+                                        the results.
+                                    </p>
+                                </div>
+
+                                {/* USER CONTROL */}
+                                <div className="rounded-2xl border border-[#74582F]/50 bg-[#19150E] p-5">
+                                    <div className="flex items-center gap-3">
+                                        <UserCheck className="text-[#FFC64D]" size={23} />
+                                        <h3 className="font-semibold text-white">
+                                            You Stay in Control
+                                        </h3>
+                                    </div>
+                                    <p className="mt-3 text-sm leading-6 text-gray-300">
+                                        Privora lets you review detected information and
+                                        choose which findings to redact. You can inspect
+                                        the original and redacted preview before exporting
+                                        your result.
+                                    </p>
+                                </div>
+
+                                {/* DOCUMENT HANDLING */}
+                                <div className="rounded-2xl border border-[#74582F]/50 bg-[#19150E] p-5">
+                                    <div className="flex items-center gap-3">
+                                        <Fingerprint className="text-[#FFC64D]" size={23} />
+                                        <h3 className="font-semibold text-white">
+                                            Document Handling
+                                        </h3>
+                                    </div>
+                                    <p className="mt-3 text-sm leading-6 text-gray-300">
+                                        Files added to this Vault page are currently held
+                                        in the browser's in-memory interface for preview.
+                                        They are not being saved to a persistent secure
+                                        Vault by this frontend implementation.
+                                    </p>
+                                </div>
+
+                                {/* ENCRYPTION STATUS */}
+                                <div className="rounded-2xl border border-amber-500/30 bg-amber-500/[0.06] p-5">
+                                    <div className="flex items-center gap-3">
+                                        <AlertTriangle className="text-amber-400" size={23} />
+                                        <h3 className="font-semibold text-white">
+                                            Encryption & Storage Status
+                                        </h3>
+                                    </div>
+                                    <p className="mt-3 text-sm leading-6 text-gray-300">
+                                        The encryption service is currently shown as
+                                        not connected in this frontend. Do not treat
+                                        this local preview as encrypted storage or
+                                        upload confidential documents on the assumption
+                                        that this page provides secure persistence.
+                                    </p>
+                                </div>
+
+                                {/* REMINDER */}
+                                <div className="flex gap-3 rounded-2xl border border-[#287A42]/40 bg-[#14532D]/10 p-4">
+                                    <Info className="mt-0.5 shrink-0 text-green-400" size={20} />
+                                    <p className="text-xs leading-6 text-gray-300">
+                                        <span className="font-semibold text-green-400">
+                                            Privacy reminder:{" "}
+                                        </span>
+                                        Always verify redaction results before sharing
+                                        a document. Automated detection is an aid,
+                                        not a guarantee that every sensitive detail
+                                        has been removed.
+                                    </p>
+                                </div>
+
+                                <button
+                                    onClick={() => setSecurityOpen(false)}
+                                    className="w-full rounded-xl bg-gradient-to-r from-[#FFE08A] via-[#FFC533] to-[#F5A623] px-5 py-3.5 font-semibold text-[#17100A] shadow-[0_0_25px_rgba(255,181,45,0.2)] transition hover:brightness-110"
+                                >
+                                    I Understand
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
     );
 }
