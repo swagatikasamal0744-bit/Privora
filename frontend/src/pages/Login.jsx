@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Mail, Lock, ArrowRight } from "lucide-react";
 import AuthLayout, { AuthField } from "../components/AuthLayout.jsx";
+import { getUser, saveUser, nameFromEmail } from "../utils/auth.js";
 
 function Login() {
   const navigate = useNavigate();
@@ -28,7 +29,17 @@ function Login() {
     try {
       // TODO: send { email, password } to the backend login API
       // once the backend team shares the address and response format.
+      // The password is never stored in the browser.
       await new Promise((resolve) => setTimeout(resolve, 600));
+
+      const cleanEmail = email.trim();
+      const existing = getUser();
+      const name =
+        existing && existing.email.toLowerCase() === cleanEmail.toLowerCase()
+          ? existing.name
+          : nameFromEmail(cleanEmail);
+
+      saveUser({ name, email: cleanEmail });
       navigate("/dashboard");
     } catch {
       setServerError("Could not log in. Please try again.");
@@ -50,7 +61,7 @@ function Login() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} noValidate>
+      <form onSubmit={handleSubmit} noValidate autoComplete="off">
         <AuthField
           label="Email"
           icon={Mail}
@@ -58,7 +69,7 @@ function Login() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
-          autoComplete="email"
+          autoComplete="off"
           error={errors.email}
         />
         <AuthField
@@ -68,7 +79,7 @@ function Login() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Your password"
-          autoComplete="current-password"
+          autoComplete="new-password"
           error={errors.password}
         />
 
