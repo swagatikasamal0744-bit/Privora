@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { User, Mail, Lock, ArrowRight } from "lucide-react";
 import AuthLayout, { AuthField } from "../components/AuthLayout.jsx";
+import { saveUser } from "../utils/auth.js";
 
 const strengthLabels = ["Too weak", "Weak", "Okay", "Good", "Strong"];
 
@@ -45,7 +46,10 @@ function Signup() {
     try {
       // TODO: send { name, email, password } to the backend signup API
       // once the backend team shares the address and response format.
+      // The password is never stored in the browser.
       await new Promise((resolve) => setTimeout(resolve, 600));
+
+      saveUser({ name: name.trim(), email: email.trim() });
       navigate("/login");
     } catch {
       setServerError("Could not create the account. Please try again.");
@@ -67,14 +71,14 @@ function Signup() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} noValidate>
+      <form onSubmit={handleSubmit} noValidate autoComplete="off">
         <AuthField
           label="Full name"
           icon={User}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Your name"
-          autoComplete="name"
+          autoComplete="off"
           error={errors.name}
         />
         <AuthField
@@ -84,7 +88,7 @@ function Signup() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
-          autoComplete="email"
+          autoComplete="off"
           error={errors.email}
         />
         <AuthField

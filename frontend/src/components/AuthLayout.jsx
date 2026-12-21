@@ -3,6 +3,18 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { ShieldCheck, Eye, EyeOff } from "lucide-react";
 
+const autofillFix = `
+.auth-input:-webkit-autofill,
+.auth-input:-webkit-autofill:hover,
+.auth-input:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px #0c0c0c inset !important;
+    box-shadow: 0 0 0 1000px #0c0c0c inset !important;
+    -webkit-text-fill-color: #F5F5F5 !important;
+    caret-color: #F5F5F5;
+    transition: background-color 9999s ease-out 0s;
+}
+`;
+
 export function AuthField({
   label,
   icon: Icon,
@@ -37,7 +49,7 @@ export function AuthField({
           onChange={onChange}
           placeholder={placeholder}
           autoComplete={autoComplete}
-          className="w-full bg-transparent py-3 text-sm text-[#F5F5F5] placeholder-white/30 outline-none"
+          className="auth-input w-full bg-transparent py-3 text-sm text-[#F5F5F5] placeholder-white/30 outline-none"
         />
 
         {isPassword && (
@@ -64,6 +76,8 @@ export function AuthField({
 export default function AuthLayout({ title, subtitle, children, footer }) {
   return (
     <main className="relative min-h-screen overflow-hidden bg-[#080808] text-[#F5F5F5] selection:bg-[#D4AF37]/30">
+      <style>{autofillFix}</style>
+
       {/* Same background image as the landing page */}
       <div className="pointer-events-none fixed inset-0 z-0">
         <div
