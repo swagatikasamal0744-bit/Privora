@@ -1,8 +1,8 @@
 # 🔐 Privora – Your Privacy, Your Control
 
-\<p align="center">   \<strong>Share documents. Not your secrets.\</strong> \</p>
+<p align="center">   <strong>Share documents. Not your secrets.</strong> </p>
 
-\<p align="center">   A smart document privacy and protection platform that helps identify sensitive information, review redactions, and manage documents securely. \</p>
+<p align="center">   A smart document privacy and protection platform that helps identify sensitive information, review redactions, and manage documents securely. </p>
 
 ---
 
