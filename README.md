@@ -258,12 +258,7 @@ Instead of blindly sharing entire documents, users should have the ability to de
 
 Built with ❤️ by the Privora team.
 
-## 📜 License
 
-This project is currently developed as a hackathon project. Licensing details can be added as the project evolves.
-
----
-
-\<p align="center">
-&#x20; \<strong>🔐 Privora — Share documents. Not your secrets.\</strong>
-\</p>
+<p align="center">
+&#x20; <strong>🔐 Privora — Share documents. Not your secrets.</strong>
+</p>
